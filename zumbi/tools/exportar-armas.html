@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Exportar armas (Apocalipse Z)</title>
+<script type="importmap">{ "imports": { "three": "../lib/three.module.min.js", "three/addons/": "./vendor/" } }</script>
+<style>body{background:#111;color:#ddd;font:14px sans-serif}canvas{background:#222;margin:4px}</style></head>
+<body>
+<p>Abra esta página pelo servidor local do jogo (ex.: <code>python3 -m http.server</code> dentro de <code>zumbi/</code> e acesse <code>/tools/exportar-armas.html</code>).
+Clique numa arma para baixar o <b>.glb</b> (Blender, Godot, Unity, three.js) e o <b>.png</b>.</p>
+<div id="lista"></div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { TIPOS, TIERS } from '../js/dados.js';
+import { criarArma } from '../js/modelos.js';
+
+const W = 512, H = 256;
+const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+r.setSize(W, H); r.outputColorSpace = THREE.SRGBColorSpace;
+const cena = new THREE.Scene();
+cena.add(new THREE.HemisphereLight(0xffffff, 0x606070, 3.2));
+const sol = new THREE.DirectionalLight(0xffffff, 3.5); sol.position.set(2, 3, 4); cena.add(sol);
+const rec = new THREE.DirectionalLight(0x9fc0ff, 1.5); rec.position.set(-3, 1, -2); cena.add(rec);
+const cam = new THREE.PerspectiveCamera(30, W / H, 0.01, 50);
+
+function montar(tipo, tier) {
+  const arma = { uid: 'x', tipo, tier, nome: TIPOS[tipo].modelos[0], camo: 'padrao', mods: {}, kills: 0 };
+  const m = criarArma(arma);
+  const g = new THREE.Group(); g.name = `${tipo}_${TIERS[tier].id}`; g.add(m);
+  m.rotation.y = Math.PI / 2;
+  g.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(m), c = box.getCenter(new THREE.Vector3());
+  m.position.sub(c);
+  g.updateMatrixWorld(true);
+  return g;
+}
+
+function png(g) {
+  cena.add(g);
+  const s = new THREE.Box3().setFromObject(g).getSize(new THREE.Vector3());
+  const raio = Math.max(s.x / cam.aspect, s.y) * 0.5;
+  const d = raio / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * 1.15 + s.z * 0.6;
+  cam.position.set(d * 0.35, d * 0.32, d); cam.lookAt(0, 0, 0);
+  r.setClearColor(0, 0); r.render(cena, cam);
+  cena.remove(g);
+  return r.domElement.toDataURL('image/png');
+}
+
+function glb(g) {
+  return new Promise((ok, erro) => new GLTFExporter().parse(g, b => ok(b), erro, { binary: true }));
+}
+
+function b64(buf) {
+  let s = ''; const u = new Uint8Array(buf);
+  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/** Usado pelo script de automação: devolve o PNG e o GLB (base64) de cada tipo × tier. */
+window.exportar = async (tipo, tier) => {
+  const g = montar(tipo, tier);
+  const imagem = png(g);
+  const modelo = b64(await glb(g));
+  return { nome: g.name, imagem, modelo };
+};
+window.listaArmas = () => Object.keys(TIPOS).flatMap(t => TIERS.map((_, i) => [t, i]));
+
+const lista = document.getElementById('lista');
+for (const [t, i] of window.listaArmas()) {
+  const img = document.createElement('img');
+  img.src = png(montar(t, i)); img.title = `${TIPOS[t].nome} — ${TIERS[i].nome}`; img.width = 256; img.style.cursor = 'pointer';
+  img.onclick = async () => {
+    const g = montar(t, i), buf = await glb(g);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([buf], { type: 'model/gltf-binary' })); a.download = g.name + '.glb'; a.click();
+    const p = document.createElement('a'); p.href = img.src; p.download = g.name + '.png'; p.click();
+  };
+  lista.appendChild(img);
+}
+window.pronto = true;
+</script>
+</body></html>

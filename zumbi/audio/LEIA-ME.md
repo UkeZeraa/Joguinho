@@ -28,4 +28,6 @@ node zumbi/tools/gerar-audio-fish.mjs --so=zumbi_gemido,chefe_rainha --refazer  
 - **Ambiente por zona:** vozes distantes (choro no subúrbio, comunicado de quarentena no laboratório, rádio da base,
   sussurros no ninho) que tocam de tempos em tempos por cima da ambientação procedural.
 
+Ideias de efeitos, música e onde colocá-los: veja `IDEIAS-DE-AUDIO.md`.
+
 Os textos ficam em `zumbi/js/audio.js` (`CATEGORIAS` e `FALAS`). Edite à vontade e rode o gerador de novo.

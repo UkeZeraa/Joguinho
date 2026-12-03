@@ -24,6 +24,7 @@ export const CATEGORIAS = {
   amb_centro: { voz: 'ambiente', textos: ['(shouting) Tem alguém na avenida! Corram!', '(scared) Não olhem para trás! Não olhem!', '(shouting) O banco está em chamas!'] },
   amb_lab: { voz: 'radio', textos: ['(calm) Atenção. Protocolo de quarentena ativado. Todos os setores estão selados.', '(calm) Falha de contenção no setor C. Evacuem imediatamente.', '(calm) Aviso. Os níveis de toxina estão acima do limite.'] },
   amb_base: { voz: 'radio', textos: ['(tired) Aqui é a torre. Perdemos o contato com o portão sul. Repito, perdemos o portão.', '(shouting) Qualquer unidade! Precisamos de apoio no hangar!', '(calm) Estática... estática... alguém na escuta?'] },
+  urubu: { voz: 'zumbi', textos: ['(screaming) Kraaaaah!', '(screaming) Kiiiiaaaa!'] },
   amb_ninho: { voz: 'rainha', textos: ['(whispering) Venha... venha para casa...', '(whispering) Ela está acordada... ela vê você...', '(whispering) Mais um... para a ninhada...'] },
 };
 // Falas do rádio / do soldado. O texto também aparece no HUD, mesmo sem o arquivo de áudio.
@@ -50,11 +51,23 @@ export const FALAS = {
   recarregando: { voz: 'soldado', quem: 'Você', tag: '(in a hurry tone)', txt: 'Recarregando!' },
   achei_arma: { voz: 'soldado', quem: 'Você', tag: '(excited)', txt: 'Isso aqui vai ajudar!' },
   chefe_morto: { voz: 'soldado', quem: 'Você', tag: '(relaxed)', txt: 'Um a menos... vamos embora daqui.' },
+  raro_chuvaGrana: { voz: 'soldado', quem: 'Você', tag: '(excited)', txt: 'Tá chovendo dinheiro! Pega tudo!' },
+  raro_helicoptero: { voz: 'radio', quem: 'Rádio', tag: '(shouting)', txt: 'Aqui é o Falcão Dois! Abaixem a cabeça, vamos limpar a área!' },
+  raro_adrenalina: { voz: 'soldado', quem: 'Você', tag: '(panting)', txt: 'Meu coração... tá disparado! Bora!' },
+  raro_mercador: { voz: 'ambiente', quem: 'Mercador', tag: '(whispering)', txt: 'Psiu... deixei uma coisinha pra você. Siga a luz roxa.' },
+  raro_eclipse: { voz: 'radio', quem: 'Rádio', tag: '(scared)', txt: 'O céu tá ficando preto... eles estão mais fortes!' },
+  raro_mutacao: { voz: 'radio', quem: 'Rádio', tag: '(worried)', txt: 'O vírus está mutando! Os ferimentos deles estão fechando!' },
+  raro_revoada: { voz: 'radio', quem: 'Rádio', tag: '(shouting)', txt: 'Contato aéreo! Urubus vindo do norte!' },
+  raro_terremoto: { voz: 'soldado', quem: 'Você', tag: '(scared)', txt: 'O chão tá tremendo... tem coisa saindo da terra!' },
+  cutelo: { voz: 'soldado', quem: 'Você', tag: '(shouting)', txt: 'Cutelo! Abaixa!' },
+  reliquia: { voz: 'soldado', quem: 'Você', tag: '(excited)', txt: 'Isso é... uma relíquia?! Ninguém vai acreditar!' },
 };
 
 // ---------------------------------------------------------------- clipes (Fish Audio)
 const clips = {};          // categoria -> [AudioBuffer]
 const falasBuf = {};       // id -> AudioBuffer
+const efx = {};            // efeito (nome do som.xxx) -> [AudioBuffer]  — troca o som sintetizado por um arquivo
+const musicas = {};        // lobby | raid | chefe | vitoria | derrota -> AudioBuffer
 let manifestoLido = false;
 export async function carregarClips() {
   if (manifestoLido || !ctx) return;
@@ -71,6 +84,12 @@ export async function carregarClips() {
       if (bufs.length) clips[cat] = bufs;
     }
     for (const [id, arq] of Object.entries(m.falas || {})) { const b = await baixar(arq); if (b) falasBuf[id] = b; }
+    for (const [nome, lista] of Object.entries(m.efeitos || {})) {
+      const bufs = (await Promise.all([].concat(lista).map(baixar))).filter(Boolean);
+      if (bufs.length) efx[nome] = bufs;
+    }
+    for (const [nome, arq] of Object.entries(m.musica || {})) { const b = await baixar(arq); if (b) musicas[nome] = b; }
+    if (musicaPedida) tocarMusica(musicaPedida);
   } catch (e) { /* sem clipes: usa os sons sintetizados */ }
 }
 export function temClips() { return Object.keys(clips).length + Object.keys(falasBuf).length > 0; }
@@ -254,6 +273,7 @@ export const som = {
   escudo() { tom('square', 1800, 1500, 0.05, 0.12); tom('triangle', 2600, 2400, 0.08, 0.08); },
   armadura() { tom('triangle', 1300, 1100, 0.04, 0.1); },
   quebra() { noise(0.4, 2500, 0.5, 'highpass'); tom('square', 400, 120, 0.3, 0.25); },
+  gelo() { noise(0.5, 5000, 0.35, 'highpass'); [2400, 3100, 2800].forEach((f, i) => tom('triangle', f, f * 0.7, 0.2, 0.08, i * 0.05)); },
   aviao() { tom('sawtooth', 90, 70, 2.5, 0.12); },
   clique() { tom('square', 1300, 1200, 0.02, 0.08); },
   tick() { tom('square', 2000, 1800, 0.015, 0.05); },
@@ -336,6 +356,49 @@ const AMB = {
   base: { leitos: [['r', 2600, 0.6, 'highpass', 0.04, 0.0, 0], ['r', 450, 0.7, 'bandpass', 0.07, 0.1, 0.04]], eventos: [['explosaoDist', 14, 36], ['radioEstatica', 16, 40], ['jato', 40, 90], ['sirene', 45, 100]], clip: 'amb_base' },
   ninho: { leitos: [['d', 'sine', 48, 0.1, 0.3, 0.04], ['d', 'sine', 50.6, 0.09, 0, 0], ['r', 220, 1.5, 'lowpass', 0.07, 0.06, 0.03]], eventos: [['sussurro', 8, 22], ['esguicho', 7, 18], ['gota', 6, 14], ['rangido', 20, 45]], clip: 'amb_ninho', batimento: true },
 };
+// ---------------------------------------------------------------- efeitos em arquivo
+// Se o manifest.json tiver "efeitos": { "explosao": ["efeitos/explosao1.mp3", ...] }, o arquivo toca no lugar
+// do som sintetizado. Para tiros, use a chave tiro_<tipo> (ex.: tiro_fuzil, tiro_escopeta).
+const NAO_TROCAR = new Set(['fala', 'evento', 'respiracao', 'gemido', 'zumbiAtaque', 'zumbiMorte', 'corredor', 'rugido']);
+for (const nome of Object.keys(som)) {
+  const orig = som[nome];
+  if (typeof orig !== 'function' || NAO_TROCAR.has(nome)) continue;
+  som[nome] = function (...args) {
+    const chave = nome === 'tiro' ? 'tiro_' + args[0] : nome;
+    const l = efx[chave];
+    if (ctx && l && l.length) {
+      // gemido/passos etc. recebem (dist, pan): o volume cai com a distância
+      const dist = typeof args[0] === 'number' && nome !== 'hit' ? args[0] : 0;
+      const pan = typeof args[1] === 'number' ? args[1] : 0;
+      tocarBuf(l[Math.floor(Math.random() * l.length)], { bus: sfx, vol: Math.max(0.1, 1 - dist * 0.025), pan, taxa: 0.96 + Math.random() * 0.08 });
+      return;
+    }
+    return orig.apply(this, args);
+  };
+}
+
+// ---------------------------------------------------------------- música (opcional, "musica" no manifest)
+let musicaAtual = null, musicaPedida = null;
+export function tocarMusica(nome) {
+  musicaPedida = nome;
+  if (!ctx) return;
+  if (musicaAtual && musicaAtual.nome === nome) return;
+  pararMusica();
+  const buf = musicas[nome];
+  if (!buf) return;
+  const src = ctx.createBufferSource(); src.buffer = buf; src.loop = !['vitoria', 'derrota'].includes(nome);
+  const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.35, ctx.currentTime + 1.5);
+  src.connect(g); g.connect(master); src.start();
+  musicaAtual = { nome, src, g };
+}
+export function pararMusica() {
+  if (!musicaAtual || !ctx) { musicaAtual = null; return; }
+  const { src, g } = musicaAtual;
+  g.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.4);
+  setTimeout(() => { try { src.stop(); } catch (e) { /* já parou */ } }, 1500);
+  musicaAtual = null;
+}
+
 export function ambiente(zonaId) {
   pararAmbiente();
   if (!ctx) return;
