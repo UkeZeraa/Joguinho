@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import {
   TIERS, PERKS, TIPOS, CAMOS, COLETES, CONSUMIVEIS, CAIXAS, ZONAS, ZUMBIS, MODIFICADORES, PERICIAS, BOSS_PESOS,
   SLOTS_MOD, MODS, MOD_POR_ID, EVENTOS, modCabe, slotLiberado, maestria, killsParaNivel,
-  stats, barras, rolarTier, novaArma, carregar, salvar, resetar, armaPorUid, fmt,
+  stats, barras, rolarTier, novaArma, carregar, normalizarSave, salvar, resetar, armaPorUid, fmt,
   xpProximo, gerarMissao, zonaLiberada, CONQUISTAS, CARTAS, desafioDiario, hojeStr, pontosDiario,
   COSMETICOS, COS_POR_ID, SLOTS_COS, RARIDADE_COS, MOEDA, cosLiberado, poderDe, resumoPerfil, GADGETS,
 } from './dados.js';
@@ -11,6 +11,7 @@ import { criarArma, criarZumbi, criarSobrevivente } from './modelos.js';
 import { online, conectar, enviarPerfil, comecarRaid, terminarRaid, ranking as buscarRanking, comprarCosmetico, esc } from './online.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { iniciarAudio, som, setSom, tocarMusica } from './audio.js';
+import { sincronizar, salvarNaNuvem, salvarAgora, recomecarNuvem, quandoTrocarSave, estadoNuvem } from './nuvem.js';
 import { iniciarRaid } from './raid.js';
 
 const $ = id => document.getElementById(id);
@@ -212,10 +213,47 @@ function equipadaEm(uid) {
 }
 function gravar() {
   salvar(save);
+  salvarNaNuvem();
+  atualizarTopo();
+}
+function atualizarTopo() {
   $('grana').textContent = fmt(save.grana);
   $('cerebros').textContent = online.logado ? online.cerebros.toLocaleString('pt-BR') : online.disponivel ? 'Entrar' : '–';
   $('carteiraCerebros').style.display = online.disponivel ? '' : 'none';
-  $('conta').innerHTML = online.logado ? `@${esc(online.username)}` : '';
+  $('conta').innerHTML = online.logado ? `@${esc(online.username || 'conta')} <span class="nuvem ${estadoNuvem.status}" title="${TXT_NUVEM[estadoNuvem.status] || ''}">${ICONE_NUVEM[estadoNuvem.status] || ''}</span>` : '';
+}
+const ICONE_NUVEM = { sincronizado: '☁ salvo', salvando: '☁ salvando…', erro: '☁ offline', conflito: '☁ ?' };
+const TXT_NUVEM = {
+  sincronizado: 'Progresso salvo na sua conta: dá para continuar em outro aparelho.',
+  salvando: 'Salvando o progresso na sua conta…',
+  erro: 'Sem conexão com o servidor: o progresso está salvo neste aparelho e sobe quando a internet voltar.',
+  conflito: 'Há dois progressos diferentes: escolha qual manter.',
+};
+
+// pergunta qual progresso manter quando o aparelho e a conta têm progressos diferentes
+function perguntarProgresso(local, conta, outraConta) {
+  return new Promise(resolve => {
+    const d = document.createElement('div');
+    d.className = 'overlay on nuvemModal';
+    const quem = online.username ? '@' + esc(online.username) : 'sua conta';
+    const card = (v, titulo, chave, dica) => `<button class="nuvemOp" data-escolha="${chave}"><b>${titulo}</b>
+      ${v ? `<span>Nível <b>${v.nivel}</b> · ${fmt(v.grana)} · ${v.armas} armas</span><span>${v.raids} raids · ${v.extracoes} extrações</span>` : '<span>Personagem novo, nível 1</span>'}
+      <small>${dica}</small></button>`;
+    d.innerHTML = `<div class="nuvemCaixa">
+      <h2>Qual progresso você quer usar?</h2>
+      <p class="sub">${outraConta ? 'O progresso deste aparelho foi feito em <b>outra conta</b>.' : 'Você jogou em outro aparelho e também neste.'} O que você não escolher será substituído.</p>
+      <div class="nuvemOps">
+        ${conta === null && outraConta ? card(null, `Começar do zero em ${quem}`, 'conta', 'O progresso deste aparelho continua na outra conta.')
+          : card(conta, `Salvo em ${quem}`, 'conta', 'O que está guardado no servidor.')}
+        ${card(local, outraConta ? `Levar este progresso para ${quem}` : 'Neste aparelho', 'aparelho', 'O que está salvo neste navegador.')}
+      </div></div>`;
+    document.body.appendChild(d);
+    d.querySelectorAll('[data-escolha]').forEach(b => b.addEventListener('click', () => {
+      const e = b.dataset.escolha;
+      if (e === 'aparelho' && conta && conta.nivel > local.nivel && !confirm(`O progresso da conta tem nível ${conta.nivel} e o deste aparelho ${local.nivel}. Substituir mesmo o da conta?`)) return;
+      d.remove(); resolve(e);
+    }));
+  });
 }
 function ordenarInv() { save.inv.sort((a, b) => b.tier - a.tier || a.tipo.localeCompare(b.tipo)); }
 
@@ -682,25 +720,52 @@ function renderVisual() {
 }
 
 // ---------------- RANKING ----------------
-let rankCache = null, rankT = 0;
+let rankCache = {}, rankT = {}, rankPeriodo = 'geral', rankOrdem = 'pontos';
+const ORDENS_SEMANA = [['pontos', '🏆 Pontos'], ['abates', '🧟 Abates'], ['chefes', '💀 Chefes'], ['onda', '♾ Maior onda']];
+function faltaTexto(iso) {
+  const ms = new Date(iso).getTime() - Date.now();
+  if (!(ms > 0)) return '';
+  const d = Math.floor(ms / 86400000), h = Math.floor(ms / 3600000) % 24;
+  return d > 0 ? `${d}d ${h}h` : `${h}h ${Math.floor(ms / 60000) % 60}min`;
+}
 async function renderRanking() {
   const pod = poderDe(save);
   $('rankTopo').innerHTML = `<div class="rankEu"><div><small>SEU PODER</small><b>⚡ ${pod.toLocaleString('pt-BR')}</b></div>
     <div class="sub">Poder = nível + suas 2 melhores armas (raridade e maestria) + extrações, chefes, abates, recorde na Sobrevivência e conquistas.
-    No ranking vale o que o servidor conferiu nas suas raids.</div></div>`;
+    No ranking vale o que o servidor conferiu nas suas raids. A temporada semanal zera toda segunda: qualquer um pode ganhar.</div></div>
+    <div class="rankAbas">
+      <button data-rp="geral" class="${rankPeriodo === 'geral' ? 'on' : ''}">Geral</button>
+      <button data-rp="semana" class="${rankPeriodo === 'semana' ? 'on' : ''}">📅 Esta semana</button>
+      ${rankPeriodo === 'semana' ? '<span class="sep"></span>' + ORDENS_SEMANA.map(([k, n]) => `<button data-ro="${k}" class="${rankOrdem === k ? 'on' : ''}">${n}</button>`).join('') : ''}
+      <span class="fim" id="rankFim"></span>
+    </div>`;
+  $('rankTopo').querySelectorAll('[data-rp]').forEach(b => b.addEventListener('click', () => { som.clique(); rankPeriodo = b.dataset.rp; renderRanking(); }));
+  $('rankTopo').querySelectorAll('[data-ro]').forEach(b => b.addEventListener('click', () => { som.clique(); rankOrdem = b.dataset.ro; renderRanking(); }));
   if (!online.disponivel) { $('rankLista').innerHTML = '<p class="sub">O ranking global aparece quando você joga pelo site do Conselho (com login).</p>'; return; }
-  if (!rankCache || performance.now() - rankT > 30000) {
+  const chave = rankPeriodo === 'semana' ? 'semana:' + rankOrdem : 'geral';
+  if (!rankCache[chave] || performance.now() - (rankT[chave] || 0) > 30000) {
     $('rankLista').innerHTML = '<p class="sub">Carregando ranking...</p>';
-    const r = await buscarRanking();
-    rankT = performance.now();
-    rankCache = r && Array.isArray(r.itens) ? r : { itens: [] };
+    const r = await buscarRanking(rankPeriodo, rankOrdem);
+    rankT[chave] = performance.now();
+    rankCache[chave] = r && Array.isArray(r.itens) ? r : { itens: [] };
   }
-  if (aba !== 'ranking') return;
-  const it = rankCache.itens;
-  const eu = rankCache.eu;
+  if (aba !== 'ranking' || chave !== (rankPeriodo === 'semana' ? 'semana:' + rankOrdem : 'geral')) return;
+  const dados = rankCache[chave], it = dados.itens, eu = dados.eu;
+  const souEu = x => online.username && x.username === online.username ? 'eu' : '';
+  const medalha = p => p <= 3 ? ['🥇', '🥈', '🥉'][p - 1] : p;
+  if (rankPeriodo === 'semana') {
+    if (dados.fim && $('rankFim')) $('rankFim').textContent = `Termina em ${faltaTexto(dados.fim)}`;
+    const valor = x => rankOrdem === 'abates' ? `🧟 ${Number(x.abates).toLocaleString('pt-BR')}` : rankOrdem === 'chefes' ? `💀 ${x.chefes}` : rankOrdem === 'onda' ? `♾ onda ${x.melhorOnda}` : `🏆 ${Number(x.pontos).toLocaleString('pt-BR')}`;
+    $('rankLista').innerHTML = (eu ? `<p class="sub">Esta semana você está em <b>${eu.pos}º</b> (${valor(eu)}).</p>` : online.logado ? '<p class="sub">Termine uma raid esta semana para entrar na temporada.</p>' : `<p class="sub"><a href="${esc(online.entrarUrl)}">Entre</a> para disputar a temporada.</p>`) +
+      (it.length ? `<ol class="rank">${it.map(x => `<li class="${souEu(x)}">
+        <span class="pos">${medalha(x.pos)}</span>
+        <span class="quem"><b>@${esc(x.username)}</b><small>${Number(x.raids) || 0} raids · ${Number(x.abates) || 0} abates · ${Number(x.extracoes) || 0} extrações · ${Number(x.chefes) || 0} chefes · Sobrevivência onda ${Number(x.melhorOnda) || 0}</small></span>
+        <span class="pod">${valor(x)}</span></li>`).join('')}</ol>` : '<p class="sub">Ninguém jogou esta semana ainda. A temporada é sua!</p>');
+    return;
+  }
   $('rankLista').innerHTML = (eu && eu.pos ? `<p class="sub">Você está em <b>${eu.pos}º</b> com <b>⚡ ${Number(eu.poder).toLocaleString('pt-BR')}</b>.</p>` : online.logado ? '<p class="sub">Termine uma raid para entrar no ranking.</p>' : `<p class="sub"><a href="${esc(online.entrarUrl)}">Entre</a> para aparecer no ranking.</p>`) +
-    (it.length ? `<ol class="rank">${it.map(x => `<li class="${online.username && x.username === online.username ? 'eu' : ''}">
-      <span class="pos">${x.pos <= 3 ? ['🥇', '🥈', '🥉'][x.pos - 1] : x.pos}</span>
+    (it.length ? `<ol class="rank">${it.map(x => `<li class="${souEu(x)}">
+      <span class="pos">${medalha(x.pos)}</span>
       <span class="quem"><b>@${esc(x.username)}</b><small>Nível ${Number(x.nivel) || 1} · ${Number(x.extracoes) || 0} extrações · ${Number(x.chefes) || 0} chefes · melhor onda ${Number(x.melhorOnda) || 0}</small></span>
       <span class="pod">⚡ ${Number(x.poder).toLocaleString('pt-BR')}</span></li>`).join('')}</ol>` : '<p class="sub">Ninguém no ranking ainda. Seja o primeiro!</p>');
 }
@@ -972,13 +1037,14 @@ function fimRaid(r) {
     terminarRaid(raidToken, resumoServidor).then(res => {
       raidToken = null;
       if (!res) return;
-      rankCache = null;
+      rankCache = {};
       if (Array.isArray(res.reliquias) && res.reliquias.length) mostrarReliquias(res.reliquias);
       if (res.poder != null) fimPoder(res);
       gravar();
     });
   };
   enviar(6);
+  salvarAgora();   // progresso da raid vai para a conta na hora
 }
 
 // ---------------- tela de fim de raid ----------------
@@ -1113,7 +1179,7 @@ function renderOpcoes() {
 }
 renderOpcoes();
 $('btnReset').addEventListener('click', () => {
-  if (confirm('Apagar todo o progresso (armas, grana, estatísticas)?')) { save = resetar(); armaFoco = null; render(); }
+  if (confirm(`Apagar todo o progresso (armas, grana, estatísticas)?${online.logado ? ' Isso apaga também o progresso salvo na sua conta.' : ''}`)) { save = resetar(); armaFoco = null; recomecarNuvem(); gravar(); render(); }
 });
 
 let avisoT = 0;
@@ -1161,10 +1227,19 @@ $('carteiraCerebros').addEventListener('click', () => {
   if (!online.disponivel) return;
   location.href = online.logado ? online.comprarUrl : online.entrarUrl;
 });
-conectar().then(() => {
-  gravar(); render();
-  if (online.logado) enviarPerfil(resumoPerfil(save));   // entra no ranking assim que abre o jogo
+conectar().then(async () => {
+  atualizarTopo(); render();
+  if (!online.logado) return;
+  // progresso na conta: baixa, compara com o deste aparelho e pergunta se for preciso
+  const r = await sincronizar({ save, perguntar: perguntarProgresso, pegar: () => save, aoMudar: atualizarTopo });
+  if (r && r.novo) { save = resetar(); armaFoco = null; gravar(); }
+  else if (r && r !== save) { save = normalizarSave(r); armaFoco = null; salvar(save); setSom(save.opcoes.som); }
+  atualizarTopo(); render();
+  enviarPerfil(resumoPerfil(save));   // entra no ranking assim que abre o jogo
 });
+quandoTrocarSave(s => { save = normalizarSave(s); armaFoco = null; salvar(save); atualizarTopo(); if (!raidAtual) render(); });
+// fechou a aba ou trocou de app no celular: manda o que faltar
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') salvarAgora(true); });
 $('carregando').classList.add('saindo');
 setTimeout(() => $('carregando').remove(), 600);
 render();

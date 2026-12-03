@@ -538,13 +538,16 @@ function saveInicial() {
   };
 }
 
+/** Completa um save (do aparelho ou da conta) com os campos que versões novas do jogo adicionaram. */
+export function normalizarSave(s) {
+  if (!s || !Array.isArray(s.inv)) return saveInicial();
+  const base = saveInicial();
+  return { ...base, ...s, stats: { ...base.stats, ...s.stats }, opcoes: { ...base.opcoes, ...s.opcoes }, visual: { ...base.visual, ...(s.visual || {}) } };
+}
+
 export function carregar() {
   try {
-    const s = JSON.parse(localStorage.getItem(CHAVE));
-    if (s && Array.isArray(s.inv)) {
-      const base = saveInicial();
-      return { ...base, ...s, stats: { ...base.stats, ...s.stats }, opcoes: { ...base.opcoes, ...s.opcoes }, visual: { ...base.visual, ...(s.visual || {}) } };
-    }
+    return normalizarSave(JSON.parse(localStorage.getItem(CHAVE)));
   } catch (e) { /* save corrompido: recomeça */ }
   return saveInicial();
 }

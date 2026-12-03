@@ -6,6 +6,7 @@ const API = '/api/zumbi';
 export const online = {
   disponivel: false,     // a API respondeu
   logado: false,
+  id: null,              // id da conta (para saber de quem é o save deste aparelho)
   username: null,
   nome: null,
   cerebros: 0,
@@ -39,6 +40,7 @@ export async function conectar() {
   if (!r) return online;
   online.disponivel = true;
   online.logado = !!r.logado;
+  online.id = r.id || null;
   online.username = r.username || null;
   online.nome = r.nome || null;
   online.cerebros = r.cerebros || 0;
@@ -70,8 +72,25 @@ export async function terminarRaid(token, resumo) {
   return r;
 }
 
-export async function ranking() {
-  return chamar('/ranking');
+/** periodo: 'geral' | 'semana'; ordem (semana): 'pontos' | 'abates' | 'chefes' | 'onda'. */
+export async function ranking(periodo = 'geral', ordem = 'pontos') {
+  return chamar(periodo === 'semana' ? `/ranking?periodo=semana&ordem=${encodeURIComponent(ordem)}` : '/ranking');
+}
+
+/** Progresso guardado na conta: { save, versao, atualizado, resumo } (save null se a conta ainda não tem). */
+export async function baixarSave() {
+  if (!online.logado) return null;
+  const r = await chamar('/save');
+  return r && r.status === 200 ? r : null;
+}
+
+/**
+ * Guarda o progresso na conta. base = versão que este aparelho conhece.
+ * Devolve { ok, versao } | { conflito, versao, resumo } | null (sem internet).
+ */
+export async function subirSave(dados, base, keepalive = false) {
+  if (!online.logado) return null;
+  return chamar('/save', { method: 'POST', body: { dados, base }, keepalive });
 }
 
 /** Compra um cosmético com Cérebros. O preço e o saldo são conferidos no servidor. */

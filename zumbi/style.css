@@ -636,3 +636,25 @@ nav button.jogar.on { border-color: #ffb090; }
   .fimPainel { width: 100%; top: 38%; background: rgba(10, 6, 6, .94); }
   #aba-visual { flex-direction: column; }
 }
+
+/* ---------- v1.3: progresso na conta e ranking semanal ---------- */
+.conta .nuvem { margin-left: 6px; font-weight: 600; font-size: 11px; padding: 1px 6px; border-radius: 10px; background: rgba(255,255,255,.06); }
+.conta .nuvem.sincronizado { color: #7dff8e; }
+.conta .nuvem.salvando { color: #9fd8ff; }
+.conta .nuvem.erro { color: #ffb060; }
+.conta .nuvem.conflito { color: #ff6070; }
+.nuvemModal { z-index: 90; }
+.nuvemCaixa { background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; padding: 22px; max-width: 640px; width: 100%; }
+.nuvemCaixa h2 { margin: 0 0 6px; font-family: Oswald, sans-serif; letter-spacing: 1px; }
+.nuvemOps { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+.nuvemOp { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 14px; border-radius: 8px; border: 2px solid var(--borda);
+  background: rgba(255,255,255,.03); color: inherit; font: inherit; cursor: pointer; }
+.nuvemOp:hover, .nuvemOp:focus-visible { border-color: #ffd040; background: rgba(255,208,64,.08); }
+.nuvemOp b { font-size: 16px; }
+.nuvemOp small { color: var(--fraco); }
+@media (max-width: 560px) { .nuvemOps { grid-template-columns: 1fr; } }
+.rankAbas { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; align-items: center; }
+.rankAbas button { padding: 6px 12px; border-radius: 16px; border: 1px solid var(--borda); background: transparent; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+.rankAbas button.on { background: #ffd040; color: #111; border-color: #ffd040; }
+.rankAbas .sep { width: 1px; height: 22px; background: var(--borda); margin: 0 4px; }
+.rankAbas .fim { margin-left: auto; font-size: 12px; color: var(--fraco); }

@@ -1,5 +1,12 @@
 # Apocalipse Z — Notas de versão
 
+## 1.3 "Na Nuvem"
+
+- **Progresso salvo na conta:** com login no site do Conselho, o progresso vai para a sua conta sozinho (indicador ☁ salvo no topo).
+  Jogue no celular e continue no PC. Se os dois aparelhos mudaram, o jogo pergunta qual progresso manter. Sem internet, continua
+  salvando no aparelho e sobe quando a conexão voltar.
+- **Temporada semanal:** Ranking → 📅 Esta semana. Zera toda segunda; categorias de pontos, abates, chefes e maior onda na Sobrevivência.
+
 ## 1.2 "Ranking e Relíquias"
 
 - **Tela inicial nova (▶ Jogar):** 3 passos — escolha o modo, a zona (com a recomendada marcada) e confira o equipamento — e um botão
