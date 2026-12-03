@@ -2,7 +2,7 @@
 // Cada parte (corpo da arma, braço do zumbi...) é feita de muitas peças pequenas que
 // são juntadas numa única malha com cores por vértice: muito detalhe e poucas chamadas de desenho.
 import * as THREE from 'three';
-import { TIERS, CAMOS, ZUMBIS, SLOTS_MOD, MOD_POR_ID, modCabe, slotLiberado } from './dados.js';
+import { TIERS, CAMOS, ZUMBIS, SLOTS_MOD, MOD_POR_ID, modCabe, slotLiberado, COS_POR_ID } from './dados.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const escolher = a => a[Math.floor(Math.random() * a.length)];
@@ -872,6 +872,7 @@ function variaCor(hex, v) {
 }
 
 export function criarZumbi(tipo, opcoes = {}) {
+  if (tipo === 'voador') return criarVoador(opcoes);
   const def = ZUMBIS[tipo];
   const V = VISUAL[tipo] || {};
   const transp = tipo === 'espectro';
@@ -1186,6 +1187,220 @@ export function criarZumbi(tipo, opcoes = {}) {
   g.scale.setScalar(def.escala * (def.boss ? 1 : 0.95 + Math.random() * 0.1) * (opcoes.elite ? 1.15 : 1));
   Object.assign(ud, { corpo, cabeca, mandibula, bracoE, bracoD, antE, antD, pernaE, pernaD, canE, canD, pele: matCorpo });
   g.userData = ud;
+  return g;
+}
+
+// ======================================================================= URUBU INFECTADO (voador)
+function criarVoador(opcoes = {}) {
+  const def = ZUMBIS.voador;
+  const matCorpo = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
+  const matBrilho = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, toneMapped: false });
+  const matAsa = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide });
+  const mats = { c: matCorpo, b: matBrilho, a: matAsa };
+  const PENA = variaCor(0x2a2424, 0.08), PELE = variaCor(0x9a5a5a, 0.06), OLHO = opcoes.elite ? 0xffd040 : def.olho;
+  const g = new THREE.Group(), corpo = new THREE.Group();
+  corpo.position.y = 0; g.add(corpo);
+  const C = montador();
+  C.e('c', 0.28, 0, 0, 0, { w: 0.46, h: 0.36, d: 0.78, cor: PENA });               // tronco
+  C.e('c', 0.2, 0, -0.06, 0.38, { w: 0.3, h: 0.22, d: 0.42, cor: PENA });           // cauda
+  for (let i = 0; i < 5; i++) C.b('c', 0.06, 0.02, 0.34, -0.12 + i * 0.06, -0.04, 0.6, { ry: (i - 2) * 0.18, cor: PENA });
+  C.e('c', 0.15, 0, 0.02, -0.18, { w: 0.34, h: 0.3, d: 0.3, cor: SANGUE });          // peito ferido
+  for (let i = 0; i < 4; i++) C.b('c', 0.2, 0.012, 0.012, 0, -0.03 + i * 0.05, -0.3, { cor: OSSO }); // costelas
+  for (const s of [-1, 1]) {                                                         // garras penduradas
+    C.barra('c', [s * 0.1, -0.14, 0.05], [s * 0.12, -0.42, 0.0], 0.04, 0.04, { cor: 0x8a7a40 });
+    for (let k = 0; k < 3; k++) C.g('c', 'cone', 0.025, 0.09, 0.025, s * 0.12 + (k - 1) * 0.03, -0.46, -0.04, { rx: -2.4, cor: OSSO });
+  }
+  C.malhas(mats, corpo);
+  const cabeca = new THREE.Group();
+  cabeca.position.set(0, 0.16, -0.42);
+  const H = montador();
+  H.barra('c', [0, -0.12, 0.08], [0, 0.02, -0.05], 0.1, 0.1, { cor: PELE });        // pescoço pelado
+  H.e('c', 0.12, 0, 0.05, -0.08, { cor: PELE });
+  H.g('c', 'cone', 0.07, 0.22, 0.07, 0, 0.02, -0.25, { rx: -1.75, cor: 0xd8c890 }); // bico
+  H.b('c', 0.05, 0.03, 0.02, 0, -0.02, -0.33, { cor: 0x2a2018 });
+  H.malhas(mats, cabeca);
+  const olhos = montador();
+  olhos.b('b', 0.04, 0.03, 0.02, -0.06, 0.08, -0.17, { cor: OLHO, var: 0 });
+  olhos.b('b', 0.04, 0.03, 0.02, 0.06, 0.08, -0.17, { cor: OLHO, var: 0 });
+  olhos.malhas(mats, cabeca);
+  corpo.add(cabeca);
+  const asas = [];
+  for (const lado of [-1, 1]) {
+    const piv = new THREE.Group();
+    piv.position.set(lado * 0.2, 0.08, -0.05);
+    const A = montador();
+    for (let i = 0; i < 6; i++) {
+      const x = lado * (0.15 + i * 0.17), larg = 0.5 - i * 0.05;
+      A.b('a', 0.19, 0.025, larg, x, -i * 0.012, 0.05 + i * 0.02, { cor: i % 2 ? PENA : variaCor(PENA, 0.1) });
+    }
+    for (let i = 0; i < 4; i++) A.b('a', 0.09, 0.02, 0.32, lado * (0.95 + i * 0.07), -0.07, 0.18 + i * 0.05, { ry: lado * 0.2 * i, cor: PENA });
+    A.b('a', 0.24, 0.01, 0.16, lado * 0.45, 0.014, 0.0, { cor: SANGUE }); // rasgo
+    A.malhas(mats, piv);
+    corpo.add(piv); asas.push(piv);
+  }
+  const esc = def.escala * (0.9 + Math.random() * 0.2) * (opcoes.elite ? 1.2 : 1);
+  g.scale.setScalar(esc);
+  // os nomes batem com o que o loop de animação usa para os humanoides; o voador tem animação própria
+  g.userData = { mats: [matCorpo, matAsa], olhoMat: matBrilho, corpo, cabeca, asasVoo: asas, voador: true, pele: matCorpo };
+  return g;
+}
+
+// ======================================================================= DRONE E CUTELO
+export function criarDrone() {
+  const A = montador();
+  A.b('m', 0.3, 0.08, 0.3, 0, 0, 0, { cor: 0x2a2e34 });
+  A.b('m', 0.18, 0.06, 0.18, 0, -0.06, 0, { cor: 0x1a1c20 });
+  A.t('m', 0.018, 0.22, 0, -0.08, -0.14, { cor: 0x101010 });
+  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    A.barra('m', [0, 0, 0], [x * 0.3, 0.02, z * 0.3], 0.03, 0.03, { cor: 0x3a3e44 });
+    A.c('m', 0.03, 0.06, x * 0.3, 0.04, z * 0.3, { cor: 0x1a1a1a });
+  }
+  A.b('b', 0.06, 0.03, 0.02, 0, 0.01, -0.16, { cor: 0x40c0ff });
+  A.b('b', 0.03, 0.03, 0.03, 0.13, 0.04, 0.13, { cor: 0xff3030 });
+  const mats = {
+    m: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.45, metalness: 0.6 }),
+    b: new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, toneMapped: false }),
+  };
+  const g = A.malhas(mats);
+  const helices = [];
+  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const h = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.008, 0.03), new THREE.MeshBasicMaterial({ color: 0x888888, transparent: true, opacity: 0.6 }));
+    h.position.set(x * 0.3, 0.08, z * 0.3); g.add(h); helices.push(h);
+  }
+  g.userData.helices = helices;
+  return g;
+}
+export function criarCutelo() {
+  const A = montador();
+  A.b('m', 0.03, 0.32, 0.46, 0, 0, 0, { cor: 0xb8c0c8 });
+  A.b('m', 0.032, 0.05, 0.44, 0, 0.15, 0, { cor: 0xe8eef4 });
+  A.b('c', 0.035, 0.08, 0.2, 0, -0.06, 0.31, { cor: 0x3a2010 });
+  A.b('c', 0.034, 0.12, 0.16, 0, -0.05, -0.08, { cor: SANGUE });
+  const mats = {
+    m: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.25, metalness: 0.9 }),
+    c: new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }),
+  };
+  return A.malhas(mats);
+}
+
+// ======================================================================= SOBREVIVENTE (personagem do jogador)
+// visual = { roupa, cabeca, maos, costas } (ids de COSMETICOS)
+export function criarSobrevivente(visual = {}) {
+  const roupa = COS_POR_ID[visual.roupa] || COS_POR_ID.sobrevivente;
+  const cor = roupa.cores || {};
+  const mats = {
+    c: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.85 }),
+    m: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.3, metalness: 0.8 }),
+    b: new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, toneMapped: false }),
+  };
+  const PELE = 0xc89a78, PELE2 = 0xa07a5a;
+  const TR = cor.tronco ?? 0x4a5a3a, CA = cor.calca ?? 0x2e3440, BO = cor.bota ?? 0x2a2018;
+  const g = new THREE.Group(), corpo = new THREE.Group();
+  g.add(corpo);
+  const T = montador();
+  const lw = 0.46, prof = 0.25;
+  T.b('c', lw * 0.8, 0.22, 0.23, 0, 0.94, 0, { cor: CA });
+  T.b('c', lw * 0.82, 0.05, 0.24, 0, 1.04, 0, { cor: 0x2a1e14 });
+  T.b('m', 0.05, 0.035, 0.01, 0, 1.04, -0.122, { cor: 0xb0a060 });
+  T.b('c', lw * 0.76, 0.22, prof * 0.9, 0, 1.15, 0, { cor: TR });
+  T.b('c', lw, 0.3, prof, 0, 1.34, 0, { cor: TR });
+  T.b('c', lw * 0.92, 0.08, prof * 0.92, 0, 1.5, 0, { cor: TR });
+  T.b('c', 0.12, 0.1, 0.12, 0, 1.56, 0, { cor: PELE });
+  if (roupa.id === 'sobrevivente') {
+    T.b('c', lw * 0.3, 0.52, 0.03, -lw * 0.36, 1.25, -prof / 2 - 0.012, { cor: 0x5a4028 });
+    T.b('c', lw * 0.3, 0.52, 0.03, lw * 0.36, 1.25, -prof / 2 - 0.012, { cor: 0x5a4028 });
+    T.b('c', lw + 0.04, 0.52, 0.03, 0, 1.25, prof / 2 + 0.012, { cor: 0x5a4028 });
+  }
+  if (cor.colete) { T.b('c', lw + 0.06, 0.36, prof + 0.08, 0, 1.3, 0, { cor: cor.colete }); for (let i = 0; i < 3; i++) T.b('c', 0.09, 0.1, 0.05, -0.13 + i * 0.13, 1.2, -prof / 2 - 0.06, { cor: 0x2e3420 }); }
+  if (cor.cruz) { T.b('c', lw * 1.04, 0.7, prof + 0.03, 0, 1.12, 0, { cor: TR }); T.b('b', 0.1, 0.03, 0.01, lw * 0.22, 1.38, -prof / 2 - 0.03, { cor: cor.cruz }); T.b('b', 0.03, 0.1, 0.01, lw * 0.22, 1.38, -prof / 2 - 0.03, { cor: cor.cruz }); }
+  if (cor.gravata) { T.b('c', 0.12, 0.3, 0.01, 0, 1.36, -prof / 2 - 0.006, { cor: 0xf0f0f0 }); T.b('c', 0.05, 0.26, 0.012, 0, 1.34, -prof / 2 - 0.012, { cor: cor.gravata }); }
+  if (cor.espinhos) for (let i = 0; i < 6; i++) T.g('c', 'cone', 0.07, 0.12, 0.05, 0, 1.6 - i * 0.12, prof / 2 + 0.03, { rx: 0.9, cor: cor.espinhos });
+  if (cor.banana) { T.e('c', 0.4, 0, 1.25, 0, { w: lw * 1.25, h: 0.95, d: prof + 0.2, cor: cor.banana }); T.b('c', 0.06, 0.14, 0.06, 0, 1.82, 0, { cor: 0x5a4020 }); T.b('c', 0.05, 0.05, 0.05, 0, 0.78, 0, { cor: 0x3a2a14 }); }
+  if (cor.faixa) { T.b('c', lw + 0.02, 0.05, prof + 0.02, 0, 1.28, 0, { cor: cor.faixa }); T.b('m', 0.16, 0.12, 0.06, 0, 1.36, -prof / 2 - 0.03, { cor: 0xa0a0a8 }); T.b('b', 0.03, 0.03, 0.01, -0.04, 1.37, -prof / 2 - 0.065, { cor: 0x40ff60 }); }
+  if (cor.sangue) { T.b('c', lw * 0.86, 0.78, 0.02, 0, 1.1, -prof / 2 - 0.02, { cor: TR }); for (let i = 0; i < 9; i++) T.b('c', rand(0.04, 0.14), rand(0.05, 0.2), 0.01, rand(-0.16, 0.16), rand(0.8, 1.4), -prof / 2 - 0.032, { cor: cor.sangue }); }
+  T.malhas(mats, corpo);
+  // cabeça
+  const cab = new THREE.Group(); cab.position.set(0, 1.6, 0); corpo.add(cab);
+  const H = montador();
+  if (!cor.faixa) {
+    H.b('c', 0.24, 0.27, 0.25, 0, 0.15, 0, { cor: PELE });
+    H.b('c', 0.05, 0.03, 0.02, -0.055, 0.17, -0.127, { cor: 0xf0f0f0, var: 0 }); H.b('c', 0.05, 0.03, 0.02, 0.055, 0.17, -0.127, { cor: 0xf0f0f0, var: 0 });
+    H.b('c', 0.025, 0.028, 0.022, -0.055, 0.17, -0.13, { cor: 0x2a3a4a, var: 0 }); H.b('c', 0.025, 0.028, 0.022, 0.055, 0.17, -0.13, { cor: 0x2a3a4a, var: 0 });
+    H.b('c', 0.04, 0.05, 0.04, 0, 0.125, -0.135, { cor: PELE2 });
+    H.b('c', 0.08, 0.015, 0.02, 0, 0.07, -0.126, { cor: 0x7a3a30 });
+    H.b('c', 0.25, 0.06, 0.26, 0, 0.29, 0.01, { cor: 0x2a1a10 });                // cabelo
+    H.b('c', 0.02, 0.06, 0.04, -0.13, 0.15, 0, { cor: PELE2 }); H.b('c', 0.02, 0.06, 0.04, 0.13, 0.15, 0, { cor: PELE2 });
+    H.b('c', 0.2, 0.05, 0.03, 0, 0.06, -0.11, { cor: 0x3a2a1a });                  // barba por fazer
+  } else {
+    H.e('c', 0.2, 0, 0.15, 0, { cor: cor.tronco }); H.e('b', 0.15, 0, 0.16, -0.06, { w: 0.24, h: 0.2, d: 0.2, cor: 0x203050 });
+  }
+  if (cor.espinhos) H.e('c', 0.2, 0, 0.2, 0.02, { w: 0.34, h: 0.32, d: 0.36, cor: TR });
+  H.malhas(mats, cab);
+  // acessório de cabeça
+  const acc = COS_POR_ID[visual.cabeca];
+  if (acc && !cor.faixa) {
+    const A = montador();
+    switch (acc.id) {
+      case 'bone': A.b('c', 0.26, 0.08, 0.27, 0, 0.32, 0.01, { cor: 0xc02020 }); A.b('c', 0.2, 0.02, 0.14, 0, 0.29, 0.18, { cor: 0xc02020 }); break;
+      case 'capacete': A.b('m', 0.3, 0.13, 0.31, 0, 0.32, 0, { cor: 0x3e4630 }); A.b('m', 0.33, 0.03, 0.34, 0, 0.26, 0, { cor: 0x3e4630 }); A.b('m', 0.16, 0.04, 0.03, 0, 0.36, -0.16, { cor: 0x1a1a1a }); break;
+      case 'panela': A.c('m', 0.17, 0.16, 0, 0.36, 0, { cor: 0x8a8a90 }); A.b('c', 0.04, 0.03, 0.3, 0, 0.36, 0.28, { cor: 0x1a1a1a }); break;
+      case 'cone': A.g('c', 'cone', 0.3, 0.5, 0.3, 0, 0.52, 0, { cor: 0xff6a10 }); A.c('c', 0.11, 0.06, 0, 0.5, 0, { cor: 0xf0f0f0 }); A.b('c', 0.34, 0.03, 0.34, 0, 0.28, 0, { cor: 0xff6a10 }); break;
+      case 'viking': A.b('m', 0.29, 0.14, 0.3, 0, 0.33, 0, { cor: 0x8a8a8a }); for (const s of [-1, 1]) A.g('c', 'cone', 0.07, 0.28, 0.07, s * 0.2, 0.46, 0, { rz: -s * 0.7, cor: 0xe8dcc0 }); break;
+      case 'pato': A.e('c', 0.22, 0, 0.42, 0, { cor: 0xffd820 }); A.b('c', 0.16, 0.06, 0.16, 0, 0.36, -0.22, { cor: 0xff8a10 }); A.e('b', 0.03, -0.08, 0.5, -0.17, { cor: 0x101010 }); A.e('b', 0.03, 0.08, 0.5, -0.17, { cor: 0x101010 }); break;
+      case 'melancia': A.e('c', 0.2, 0, 0.3, 0, { w: 0.36, h: 0.3, d: 0.36, cor: 0x2a8a2a }); A.b('c', 0.37, 0.03, 0.37, 0, 0.2, 0, { cor: 0xe02a3a }); for (let i = 0; i < 6; i++) A.b('c', 0.015, 0.28, 0.37, -0.15 + i * 0.06, 0.32, 0, { cor: 0x1a5a1a }); break;
+      case 'coroa_rainha': A.b('b', 0.28, 0.04, 0.28, 0, 0.34, 0, { cor: 0xff40ff }); for (let i = 0; i < 5; i++) A.g('b', 'cone', 0.05, 0.16 + (i === 2 ? 0.08 : 0), 0.05, -0.1 + i * 0.05, 0.44, -0.12, { cor: 0xff40ff }); break;
+    }
+    A.malhas(mats, cab);
+  }
+  // braços
+  const bracos = [];
+  const luva = COS_POR_ID[visual.maos];
+  for (const lado of [-1, 1]) {
+    const ombro = new THREE.Group(); ombro.position.set(lado * (lw / 2 + 0.07), 1.46, 0);
+    const U = montador();
+    U.b('c', 0.12, 0.3, 0.13, 0, -0.15, 0, { cor: TR });
+    U.b('c', 0.1, 0.28, 0.11, 0, -0.43, 0, { cor: cor.faixa || cor.banana || cor.espinhos || cor.cruz || cor.gravata ? TR : PELE });
+    const my = -0.62;
+    switch (luva && luva.id) {
+      case 'boxe': U.e('c', 0.1, 0, my, -0.02, { w: 0.18, h: 0.2, d: 0.2, cor: 0xd01818 }); U.b('c', 0.13, 0.06, 0.14, 0, my + 0.1, 0, { cor: 0xf0f0f0 }); break;
+      case 'forno': U.b('c', 0.14, 0.2, 0.14, 0, my, 0, { cor: 0xf0c0d0 }); for (let i = 0; i < 4; i++) U.e('c', 0.025, rand(-0.05, 0.05), my + rand(-0.07, 0.07), -0.071, { cor: escolher([0xff4080, 0x40a0ff, 0xffd020]) }); break;
+      case 'espuma': if (lado === 1) { U.b('c', 0.2, 0.26, 0.08, 0, my - 0.05, 0, { cor: 0x2060e0 }); U.b('c', 0.06, 0.26, 0.08, 0, my + 0.15, -0.01, { cor: 0x2060e0 }); U.b('b', 0.12, 0.06, 0.01, 0, my - 0.06, -0.045, { cor: 0xffffff }); } else U.b('c', 0.11, 0.12, 0.11, 0, my, 0, { cor: PELE }); break;
+      case 'luva_ouro': U.b('m', 0.15, 0.2, 0.15, 0, my, 0, { cor: 0xffc830 }); U.b('m', 0.13, 0.1, 0.13, 0, my + 0.14, 0, { cor: 0xd4a52a }); break;
+      case 'luva_tatica': U.b('c', 0.12, 0.13, 0.12, 0, my, 0, { cor: 0x1a1a1a }); U.b('c', 0.1, 0.03, 0.1, 0, my - 0.075, 0, { cor: PELE }); break;
+      default: U.b('c', 0.11, 0.12, 0.11, 0, my, 0, { cor: PELE });
+    }
+    U.malhas(mats, ombro);
+    corpo.add(ombro); bracos.push(ombro);
+  }
+  // pernas
+  const pernas = [];
+  for (const lado of [-1, 1]) {
+    const q = new THREE.Group(); q.position.set(lado * 0.11, 0.93, 0);
+    const U = montador();
+    U.b('c', 0.16, 0.44, 0.17, 0, -0.22, 0, { cor: CA });
+    U.b('c', 0.145, 0.4, 0.155, 0, -0.63, 0, { cor: CA });
+    U.b('c', 0.15, 0.1, 0.25, 0, -0.88, -0.04, { cor: BO });
+    U.malhas(mats, q);
+    corpo.add(q); pernas.push(q);
+  }
+  // costas
+  const bolsa = COS_POR_ID[visual.costas];
+  if (bolsa) {
+    const A = montador(), z0 = prof / 2 + 0.02;
+    switch (bolsa.id) {
+      case 'mochila': A.b('c', 0.34, 0.42, 0.18, 0, 1.3, z0 + 0.09, { cor: 0x3a4a2a }); A.b('c', 0.28, 0.14, 0.06, 0, 1.18, z0 + 0.2, { cor: 0x2e3a22 }); A.c('c', 0.06, 0.3, 0, 1.56, z0 + 0.12, { rz: Math.PI / 2, cor: 0x5a4a30 }); break;
+      case 'feira': A.b('c', 0.3, 0.3, 0.16, 0.08, 1.15, z0 + 0.08, { cor: 0xd03030 }); for (let i = 0; i < 4; i++) A.b('c', 0.3, 0.012, 0.162, 0.08, 1.05 + i * 0.07, z0 + 0.08, { cor: 0xf0f0f0 }); A.c('c', 0.03, 0.4, 0.14, 1.42, z0 + 0.1, { rz: 0.3, cor: 0x60b040 }); A.c('c', 0.035, 0.1, 0.2, 1.24, z0 + 0.1, { rz: 0.3, cor: 0xf0f0e0 }); break;
+      case 'isopor': A.b('c', 0.42, 0.32, 0.26, 0, 1.25, z0 + 0.13, { cor: 0xf4f4f4 }); A.b('c', 0.44, 0.06, 0.28, 0, 1.43, z0 + 0.13, { cor: 0x2080e0 }); break;
+      case 'unicornio': A.b('c', 0.34, 0.4, 0.18, 0, 1.3, z0 + 0.09, { cor: 0xffb0e0 }); A.g('b', 'cone', 0.06, 0.24, 0.06, 0, 1.6, z0 + 0.06, { cor: 0xffe060 }); for (let i = 0; i < 5; i++) A.b('c', 0.05, 0.3, 0.04, -0.12 + i * 0.06, 1.3, z0 + 0.2, { cor: [0xff4040, 0xffa020, 0xffe020, 0x40d040, 0x4080ff][i] }); break;
+      case 'jetpack': for (const s of [-1, 1]) { A.c('m', 0.09, 0.46, s * 0.11, 1.3, z0 + 0.1, { cor: 0x9aa0a8 }); A.g('m', 'cone', 0.14, 0.1, 0.14, s * 0.11, 1.03, z0 + 0.1, { rx: Math.PI, cor: 0x3a3a3a }); } A.b('c', 0.08, 0.08, 0.02, 0.05, 1.4, z0 + 0.2, { cor: 0xffd020 }); break;
+      case 'ovo_ninhada': A.e('c', 0.25, 0, 1.28, z0 + 0.22, { w: 0.4, h: 0.55, d: 0.4, cor: 0x9a7a9a }); for (let i = 0; i < 6; i++) A.e('b', 0.035, rand(-0.12, 0.12), rand(1.1, 1.45), z0 + 0.4, { cor: 0xd060ff }); break;
+      case 'cutelo_costas': A.b('m', 0.03, 0.5, 0.36, 0, 1.32, z0 + 0.05, { rz: 0.5, cor: 0xb8c0c8 }); A.b('c', 0.04, 0.2, 0.06, 0.15, 1.6, z0 + 0.05, { rz: 0.5, cor: 0x3a2010 }); A.b('c', 0.035, 0.12, 0.16, -0.02, 1.25, z0 + 0.06, { rz: 0.5, cor: SANGUE }); break;
+    }
+    A.malhas(mats, corpo);
+  }
+  g.userData = { corpo, cab, bracos, pernas, mats: Object.values(mats) };
+  // pose de descanso com a arma baixa
+  bracos[0].rotation.x = 0.25; bracos[1].rotation.x = 0.35; bracos[0].rotation.z = -0.08; bracos[1].rotation.z = 0.08;
   return g;
 }
 

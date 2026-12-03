@@ -1,12 +1,12 @@
 // Raid em primeira pessoa: mapa, jogador, armas, zumbis, ondas e extração.
 import * as THREE from 'three';
-import { TIPOS, TIERS, ZUMBIS, BOSS_PESOS, MODIFICADORES, EVENTOS, CARTAS, MODS, MOD_POR_ID, stats, rolarTier, novaArma, fmt } from './dados.js';
-import { criarArma, criarZumbi, criarFacao, criarTorreta, texCaixa, texBrilho, mesclar } from './modelos.js';
+import { TIPOS, TIERS, ZUMBIS, BOSS_PESOS, MODIFICADORES, EVENTOS, EVENTOS_RAROS, GADGETS, CONSUMIVEIS, CARTAS, MODS, MOD_POR_ID, stats, rolarTier, novaArma, fmt } from './dados.js';
+import { criarArma, criarZumbi, criarFacao, criarTorreta, criarDrone, criarCutelo, texCaixa, texBrilho, mesclar } from './modelos.js';
 import { montarCenario } from './cenarios.js';
 import { modeloBau } from './cen_util.js';
 import { texChaoZona } from './terreno.js';
 import * as VIS from './visual.js';
-import { som, ambiente, pararAmbiente } from './audio.js';
+import { som, ambiente, pararAmbiente, tocarMusica } from './audio.js';
 
 const ALTURA_OLHO = 1.62;
 const RAIO_JOG = 0.4;
@@ -702,7 +702,7 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
     x: INICIO.x, z: INICIO.z, yaw: 0, pitch: 0, hp: 100 + 15 * nv('vida'), hpMax: 100 + 15 * nv('vida'),
     torretas: loadout.torretas || 0, invul: 0, dash: 0, dashX: 0, dashZ: 0, cdEsq: 0, cdFaca: 0, faca: 0, semDano: 0,
     armadura: loadout.armadura, armaduraMax: loadout.armadura,
-    granadas: loadout.granadas, kits: loadout.kits, molotovs: loadout.molotovs || 0, minas: loadout.minas || 0, iscas: loadout.iscas || 0, curando: 0, passo: 0, morto: false,
+    granadas: loadout.granadas, kits: loadout.kits, molotovs: loadout.molotovs || 0, minas: loadout.minas || 0, iscas: loadout.iscas || 0, crios: loadout.crios || 0, drones: loadout.drones || 0, curando: 0, passo: 0, morto: false,
     y: 0, vy: 0, noChao: true, pousou: 0,
   };
   const armas = loadout.armas.filter(Boolean).map(a => {
@@ -736,6 +736,7 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
 
   // ---------- zumbis ----------
   const zumbis = [];
+  let avisouVoador = false;
   function spawnZumbi(tipo, pos, eliteForcado, mini) {
     let x = 0, z = 0, ok = false;
     if (pos) {
@@ -752,7 +753,7 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
     }
     if (!ok) return null;
     const def = ZUMBIS[tipo];
-    const chanceElite = mod.has('elite') ? 0.2 : zona.dif >= 3 ? 0.05 : onda >= 3 ? 0.02 : 0;
+    const chanceElite = raro && raro.id === 'eclipse' ? 0.55 : mod.has('elite') ? 0.2 : zona.dif >= 3 ? 0.05 : onda >= 3 ? 0.02 : 0;
     const elite = !def.boss && !mini && (eliteForcado || Math.random() < chanceElite);
     const g = criarZumbi(tipo, { elite });
     if (mini) g.scale.multiplyScalar(1.35);
@@ -783,7 +784,13 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
       anunciar(`MINI-CHEFE: ${zb.nomeMini.toUpperCase()}!`, '#ff8a40', 3);
       feed(`Dica: ${def.dica}`, '#ffb070');
     }
-    if (mod.has('blindagem') && !zb.armadura && !def.boss) zb.armadura = 90 * forca;
+    if (def.voa) {
+      Object.assign(zb, { y: rand(4.5, 6), surgir: 0, ia: 'circula', cdEsp: rand(2, 4), orbita: rand(0, 6.28), raioOrbita: rand(6, 10),
+        cabY: 0.17, cabFrente: 0.62, corpoAlt: 0.3, boxMin: -0.32 });
+      g.position.y = zb.y;
+      if (!avisouVoador) { avisouVoador = true; anunciar('URUBUS NO CÉU! Olhe para cima', '#ff9090', 2.2); }
+    }
+    if (mod.has('blindagem') && !zb.armadura && !def.boss && !def.voa) zb.armadura = 90 * forca;
     zb.armaduraMax = zb.armadura;
     zumbis.push(zb);
     if (def.boss) {
@@ -814,7 +821,7 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
   const matIsca = new THREE.MeshLambertMaterial({ color: 0xd0b020, emissive: 0x302000 });
   const minas = [], iscasAtivas = [];
   let gadgetSel = 0;
-  const GADGETS = ['molotovs', 'minas', 'iscas'];
+  const NOME_GADGET = { molotovs: 'molotovs', minas: 'minas', iscas: 'iscas', crios: 'granadas criogênicas', drones: 'drones' };
   function arremessar(tipo, mat) {
     const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
     const m = new THREE.Mesh(geoEsf, mat); m.scale.set(0.09, 0.16, 0.09);
@@ -826,10 +833,12 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
   function usarGadget(id) {
     if (jog.morto || pausado) return;
     if (!id) {
-      for (let k = 0; k < 3 && !jog[GADGETS[gadgetSel]]; k++) gadgetSel = (gadgetSel + 1) % 3;
+      for (let k = 0; k < GADGETS.length && !jog[GADGETS[gadgetSel]]; k++) gadgetSel = (gadgetSel + 1) % GADGETS.length;
       id = GADGETS[gadgetSel];
     }
-    if (!jog[id]) { feed('Sem ' + { molotovs: 'molotovs', minas: 'minas', iscas: 'iscas' }[id], '#aaa'); som.seco(); return; }
+    if (!jog[id]) { feed('Sem ' + NOME_GADGET[id], '#aaa'); som.seco(); return; }
+    if (id === 'crios') { jog.crios--; arremessar('crio', matCrio); }
+    if (id === 'drones') { if (drones.length) { feed('O drone já está no ar', '#aaa'); return; } jog.drones--; soltarDrone(); }
     if (id === 'molotovs') { jog.molotovs--; arremessar('molotov', matMolotov); }
     if (id === 'iscas') { jog.iscas--; arremessar('isca', matIsca); }
     if (id === 'minas') {
@@ -845,7 +854,63 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
     }
     atualizarHudItens();
   }
-  function trocarGadget() { gadgetSel = (gadgetSel + 1) % 3; atualizarHudItens(); som.clique(); }
+  function trocarGadget() { gadgetSel = (gadgetSel + 1) % GADGETS.length; atualizarHudItens(); som.clique(); }
+  const matCrio = new THREE.MeshLambertMaterial({ color: 0x80d8ff, emissive: 0x104060 });
+  // granada criogênica: congela quem estiver perto
+  function congelar(x, z, raio) {
+    bolaFogo(x, 0.6, z, raio * 0.8, 0x80e0ff);
+    som.gelo();
+    for (let i = 0; i < 40; i++) particula(x, 0.5, z, rand(-7, 7), rand(1, 6), rand(-7, 7), rand(0.5, 1.1), rand(0.06, 0.14), Math.random() < 0.5 ? 0xc0f0ff : 0x60b0ff, 6);
+    let n = 0;
+    for (const zb of zumbis) {
+      if (!zb.vivo || Math.hypot(zb.x - x, zb.z - z) > raio + zb.raio) continue;
+      zb.gelo = zb.def.boss ? 2.5 : 4; zb.porGadget = true; n++;
+    }
+    if (n) feed(`${n} zumbi${n > 1 ? 's' : ''} congelado${n > 1 ? 's' : ''}! Tiros causam +50%`, '#9de8ff');
+  }
+  // drone de combate: segue o jogador e atira no zumbi mais perto (alcança os voadores)
+  const drones = [];
+  function soltarDrone() {
+    const m = criarDrone(); m.scale.setScalar(1.3);
+    m.position.set(jog.x, jog.y + 2.6, jog.z); cena.add(m);
+    drones.push({ m, t: 25, cd: 0, alvo: null, busca: 0, ang: 0 });
+    som.recarga(); feed('Drone de combate no ar (25s)', '#7fd0ff');
+  }
+  function atualizarDrones(dt) {
+    for (let i = drones.length - 1; i >= 0; i--) {
+      const d = drones[i];
+      d.t -= dt; d.cd -= dt; d.busca -= dt; d.ang += dt * 1.4;
+      if (d.t <= 0 || jog.morto) { cena.remove(d.m); drones.splice(i, 1); feed('Drone sem bateria', '#aaa'); continue; }
+      const px = jog.x + Math.cos(d.ang) * 1.6, pz = jog.z + Math.sin(d.ang) * 1.6, py = jog.y + 2.5 + Math.sin(tempo * 3) * 0.15;
+      d.m.position.x += (px - d.m.position.x) * Math.min(1, dt * 4);
+      d.m.position.z += (pz - d.m.position.z) * Math.min(1, dt * 4);
+      d.m.position.y += (py - d.m.position.y) * Math.min(1, dt * 4);
+      d.m.userData.helices.forEach((h, k) => { h.rotation.y += dt * (40 + k); });
+      const ox = d.m.position.x, oy = d.m.position.y, oz = d.m.position.z;
+      if (d.busca <= 0) {
+        d.busca = 0.25; d.alvo = null;
+        let melhor = 26;
+        for (const z of zumbis) {
+          if (!z.vivo || (z.tipo === 'espectro' && z.revelado <= 0)) continue;
+          const dd = Math.hypot(z.x - ox, z.z - oz) - (z.def.voa ? 6 : 0);   // prefere os voadores
+          if (dd < melhor && visivel(ox, oy, oz, z.x, (z.y || 0) + 1.0 * z.escala, z.z)) { melhor = dd; d.alvo = z; }
+        }
+      }
+      const z = d.alvo;
+      if (z && z.vivo) {
+        d.m.rotation.y = Math.atan2(-(z.x - ox), -(z.z - oz));
+        if (d.cd <= 0) {
+          d.cd = 0.22;
+          const dd = Math.hypot(z.x - ox, z.z - oz) || 1;
+          const yAlvo = (z.y || 0) + (z.tipo === 'rastejante' ? 0.4 : 1.0) * z.escala;
+          danoZumbi(z, 22 * (1 + 0.05 * Math.min(onda, 20)), false, z.x, yAlvo + 0.3, z.z, 'bala', { x: (z.x - ox) / dd, z: (z.z - oz) / dd }, 0);
+          tracante(tmpA.set(ox, oy - 0.1, oz), tmpB.set(z.x, yAlvo, z.z), 0x80d0ff);
+          som.torreta();
+        }
+      }
+      if (d.t < 4) d.m.visible = Math.sin(tempo * 12) > -0.3;
+    }
+  }
   function atualizarGadgets(dt) {
     for (let i = minas.length - 1; i >= 0; i--) {
       const mn = minas[i];
@@ -991,8 +1056,8 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
   }
   function atualizarHudItens() {
     const sel = g => GADGETS[gadgetSel] === g ? ' class="gsel"' : '';
-    hud.itens.innerHTML = `💣 ${jog.granadas} &nbsp; ✚ ${jog.kits} &nbsp; ⚙ ${jog.torretas} &nbsp; <span${sel('molotovs')}>🔥 ${jog.molotovs}</span> <span${sel('minas')}>✷ ${jog.minas}</span> <span${sel('iscas')}>📢 ${jog.iscas}</span>`;
-    const bgd = $('btnGadget'); if (bgd) bgd.innerHTML = `${{ molotovs: '🔥', minas: '✷', iscas: '📢' }[GADGETS[gadgetSel]]}<span>${jog[GADGETS[gadgetSel]]}</span>`;
+    hud.itens.innerHTML = `💣 ${jog.granadas} &nbsp; ✚ ${jog.kits} &nbsp; ⚙ ${jog.torretas} &nbsp; ` + GADGETS.map(g => `<span${sel(g)}>${CONSUMIVEIS[g].icone} ${jog[g] || 0}</span>`).join(' ');
+    const bgd = $('btnGadget'); if (bgd) bgd.innerHTML = `${CONSUMIVEIS[GADGETS[gadgetSel]].icone}<span>${jog[GADGETS[gadgetSel]] || 0}</span>`;
     const bg = $('btnGranada'), bk = $('btnKit'), bt = $('btnTorreta');
     if (bg) bg.querySelector('span').textContent = jog.granadas;
     if (bk) bk.querySelector('span').textContent = jog.kits;
@@ -1068,6 +1133,7 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
     let v = defesa(z, valor, cabeca, origem, dir, perfura);
     if (v < 0) { numeroDano(px, py, pz, 0, false, '#7ab0ff', 'BLOQ'); return -1; }
     if (z.tonto > 0) v *= 1.6;
+    if (z.gelo > 0 && origem !== 'fogo') v *= 1.5;
     z.hp -= v;
     z.flash = 0.08;
     if (z.tipo === 'espectro') z.revelado = 2.5;
@@ -1164,7 +1230,7 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
     for (const zb of zumbis) {
       if (!zb.vivo) continue;
       const d = Math.hypot(zb.x - x, zb.z - z);
-      if (d < raio + zb.raio) danoZumbi(zb, dano * (1 - 0.6 * d / (raio + zb.raio)) * (origem === 'zumbi' ? 0.5 : 1), false, zb.x, 1.4 * zb.escala, zb.z, 'explosao');
+      if (d < raio + zb.raio && (zb.y || 0) < y + raio * 0.8) danoZumbi(zb, dano * (1 - 0.6 * d / (raio + zb.raio)) * (origem === 'zumbi' ? 0.5 : 1), false, zb.x, 1.4 * zb.escala, zb.z, 'explosao');
     }
     if (origem === 'lanca' && explodirArma) for (const zb of zumbis) if (zb.vivo && Math.hypot(zb.x - x, zb.z - z) < raio + zb.raio) zb.ultimaArma = explodirArma;
     if (origem === 'mina') for (const zb of zumbis) if (zb.vivo && Math.hypot(zb.x - x, zb.z - z) < raio + zb.raio) zb.porGadget = true;
@@ -1277,7 +1343,8 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
       const dx = z.x - jog.x, dz = z.z - jog.z, d = Math.hypot(dx, dz);
       if (d > st.alcance + z.raio) continue;
       if (d > 1.4 && (dx * hx + dz * hz) / (d * hl) < 0.9) continue;
-      if (!visivel(jog.x, jog.y + 1.2, jog.z, z.x, 1.0 * z.escala, z.z)) continue;
+      if (Math.abs((z.y || 0) - jog.y) > 3) continue;
+      if (!visivel(jog.x, jog.y + 1.2, jog.z, z.x, (z.y || 0) + 1.0 * z.escala, z.z)) continue;
       z.ultimaArma = a;
       z.fogo = Math.max(z.fogo, 2.5); z.fogoDps = Math.max(z.fogoDps, st.dano * 6);
       danoZumbi(z, st.dano, false, z.x, 1.2 * z.escala, z.z, 'fogo');
@@ -1308,11 +1375,12 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
     for (const z of zumbis) {
       if (!z.vivo) continue;
       const s = z.escala;
-      const hx = z.x - Math.sin(z.yaw) * z.cabFrente * s, hy = z.cabY * s, hz = z.z - Math.cos(z.yaw) * z.cabFrente * s;
+      const zy = z.y || 0;
+      const hx = z.x - Math.sin(z.yaw) * z.cabFrente * s, hy = zy + z.cabY * s, hz = z.z - Math.cos(z.yaw) * z.cabFrente * s;
       const tc = raioEsfera(o.x, o.y, o.z, d.x, d.y, d.z, hx, hy, hz, 0.2 * s);
       if (tc >= 0 && tc < tObst) { hits.push({ z, t: tc, cabeca: true }); continue; }
       const w = z.raio * 0.85;
-      const tb = raioCaixa(o.x, o.y, o.z, d.x, d.y, d.z, z.x - w, 0, z.z - w, z.x + w, z.corpoAlt * s, z.z + w, tObst);
+      const tb = raioCaixa(o.x, o.y, o.z, d.x, d.y, d.z, z.x - w, zy + (z.boxMin || 0) * s, z.z - w, z.x + w, zy + z.corpoAlt * s, z.z + w, tObst);
       if (tb >= 0) hits.push({ z, t: tb, cabeca: false });
     }
     hits.sort((p, q) => p.t - q.t);
@@ -1387,7 +1455,7 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
       const dx = z.x - ox, dz = z.z - oz, dist = Math.hypot(dx, dz);
       if (dist > st.alcance * 1.1 || dist < 0.3) continue;
       if (z.tipo === 'espectro' && z.revelado <= 0 && dist > 5) continue;
-      const ty = z.tipo === 'rastejante' ? 0.45 : (dist < 6 ? 1.2 : 1.45) * s; // peito de perto, mais alto de longe
+      const ty = z.def.voa ? (z.y || 0) : (z.y || 0) + (z.tipo === 'rastejante' ? 0.45 : (dist < 6 ? 1.2 : 1.45) * s); // peito de perto, mais alto de longe
       const dy = ty - oy, d3 = Math.hypot(dx, dy, dz);
       const ang = Math.acos(clamp((dx * fwd.x + dy * fwd.y + dz * fwd.z) / d3, -1, 1));
       if (ang > 0.2 || (melhor && ang >= melhor.ang)) continue;
@@ -1432,7 +1500,7 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
     for (const z of zumbis) {
       if (!z.vivo) continue;
       const dx = z.x - jog.x, dz = z.z - jog.z, d = Math.hypot(dx, dz) || 0.01;
-      if (d > 2.1 + z.raio || (d > 0.4 && (dx * fx + dz * fz) / d < 0.45)) continue;
+      if (d > 2.1 + z.raio || (d > 0.4 && (dx * fx + dz * fz) / d < 0.45) || Math.abs((z.y || 0) - jog.y) > 2) continue;
       const dano = 95 * (1 + 0.4 * nv('facao')) * (1 + 0.04 * Math.min(onda, 20));
       danoZumbi(z, dano, false, z.x, 1.3 * z.escala, z.z, 'faca', { x: dx / d, z: dz / d });
       sangue(z.x, 1.1 * z.escala, z.z, 10);
@@ -1491,7 +1559,7 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
         if (t.cd <= 0) {
           t.cd = 0.18;
           const dd = Math.hypot(z.x - t.x, z.z - t.z) || 1;
-          const yAlvo = (z.tipo === 'rastejante' ? 0.4 : 1.1) * z.escala;
+          const yAlvo = (z.y || 0) + (z.def.voa ? 0 : (z.tipo === 'rastejante' ? 0.4 : 1.1) * z.escala);
           danoZumbi(z, 26 * (1 + 0.05 * Math.min(onda, 20)), false, z.x, yAlvo + 0.3, z.z, 'bala', { x: (z.x - t.x) / dd, z: (z.z - t.z) / dd }, 1);
           tracante(tmpA.set(t.x, 1.0, t.z), tmpB.set(z.x, yAlvo, z.z), 0x80ffa0);
           som.torreta();
@@ -1638,6 +1706,17 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
         } else if (z.iaT <= 0) { z.ia = 'normal'; z.cdEsp = rand(4, 6) * (vida < 0.4 ? 0.6 : 1); }
         return { mx: 0, mz: 0 };
       }
+      if (z.ia === 'arremesso') {
+        if (z.iaT <= 0) { z.ia = 'normal'; z.cdCutelo = rand(4.5, 6.5) * (vida < 0.4 ? 0.6 : 1); lancarCutelo(z); }
+        return { mx: 0, mz: 0 };
+      }
+      z.cdCutelo = (z.cdCutelo ?? 3) - dt;
+      if (z.cdCutelo <= 0 && z.cdEsp > 0.8 && dist > 6 && dist < 24 && visivel(z.x, 2, z.z, jog.x, jog.y + 1.2, jog.z)) {
+        z.ia = 'arremesso'; z.iaT = 0.55;
+        if (!z.avisouCutelo) { z.avisouCutelo = true; anunciar('CUTELO! Desvie para o lado!', '#ff8060', 1.4); }
+        som.investida();
+        return { mx: 0, mz: 0 };
+      }
       if (z.cdEsp <= 0 && dist > 4 && dist < 26 && visivel(z.x, 1.5, z.z, jog.x, jog.y + 1, jog.z)) {
         z.ia = 'prep'; z.iaT = 0.9;
         som.investida();
@@ -1696,6 +1775,86 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
     return null;
   }
 
+  // ---------- Urubu Infectado: circula no alto e dá rasantes ----------
+  function atualizarVoador(z, ud, dt, dx, dz, dist) {
+    z.cdEsp -= dt; z.iaT -= dt; z.cdAtaque -= dt;
+    let alvoY = 5, vx = 0, vz = 0;
+    const vel = z.vel * (raro && raro.id === 'mutacao' ? 1.35 : 1);
+    if (z.gelo > 0) {
+      // congelado: despenca e fica no chão, alvo fácil
+      alvoY = 0.45; z.ia = 'circula';
+    } else if (jog.morto) {
+      alvoY = 7; z.orbita += dt * 0.5; vx = Math.cos(z.orbita); vz = Math.sin(z.orbita);
+    } else if (z.ia === 'rasante') {
+      alvoY = jog.y + 1.25;
+      const d = dist || 1;
+      vx = dx / d * 2.3; vz = dz / d * 2.3;
+      const dy = Math.abs((z.y || 0) - (jog.y + 1.2));
+      if (dist < z.raio + 0.9 && dy < 1.3 && z.cdAtaque <= 0) {
+        danoJogador(z.dano * (raro && raro.id === 'mutacao' ? 1.25 : 1), false, z);
+        z.cdAtaque = 1; z.ia = 'sobe'; z.iaT = 1.1; som.zumbiAtaque(dist, 0);
+      } else if (z.iaT <= 0) { z.ia = 'sobe'; z.iaT = 0.8; }
+    } else if (z.ia === 'sobe') {
+      alvoY = 6; const d = dist || 1; vx = -dx / d * 1.4; vz = -dz / d * 1.4;
+      if (z.iaT <= 0) { z.ia = 'circula'; z.cdEsp = rand(2, 4.5); }
+    } else {
+      // circula ao redor do jogador
+      z.orbita += dt * vel / Math.max(4, z.raioOrbita);
+      const ox = jog.x + Math.cos(z.orbita) * z.raioOrbita, oz = jog.z + Math.sin(z.orbita) * z.raioOrbita;
+      const ax = ox - z.x, az = oz - z.z, ad = Math.hypot(ax, az) || 1;
+      vx = ax / ad; vz = az / ad; alvoY = 4.5 + Math.sin(tempo + z.fase) * 0.8;
+      if (z.cdEsp <= 0 && dist < 16) {
+        z.ia = 'rasante'; z.iaT = 3.2;
+        som.corredor(dist, 0) || som.cuspe();
+      }
+    }
+    z.x += vx * vel * dt; z.z += vz * vel * dt;
+    z.x = clamp(z.x, -L + 2, L - 2); z.z = clamp(z.z, -L + 2, L - 2);
+    // só bate em obstáculos quando está baixo
+    if ((z.y || 0) < 2.2) colidir(z, z.raio * 0.6, z.y);
+    z.y = (z.y || 0) + (alvoY - (z.y || 0)) * Math.min(1, dt * (z.ia === 'rasante' ? 2.6 : 1.6));
+    z.g.position.set(z.x, z.y, z.z);
+    if (Math.hypot(vx, vz) > 0.05) {
+      const yawAlvo = Math.atan2(-vx, -vz);
+      let dy = yawAlvo - z.yaw;
+      while (dy > Math.PI) dy -= Math.PI * 2;
+      while (dy < -Math.PI) dy += Math.PI * 2;
+      z.yaw += dy * Math.min(1, dt * 5);
+    }
+    z.g.rotation.y = z.yaw;
+    z.fase += dt;
+    const bate = z.gelo > 0 ? 0 : Math.sin(tempo * (z.ia === 'rasante' ? 9 : 13) + z.fase * 3);
+    ud.asasVoo[0].rotation.z = bate * 0.65 + (z.ia === 'rasante' ? 0.5 : 0);
+    ud.asasVoo[1].rotation.z = -bate * 0.65 - (z.ia === 'rasante' ? 0.5 : 0);
+    ud.corpo.rotation.x = z.ia === 'rasante' ? -0.45 : z.ia === 'sobe' ? 0.35 : 0;
+    ud.corpo.rotation.z = Math.sin(tempo * 1.7 + z.fase) * 0.15;
+    if (ud.cabeca) ud.cabeca.rotation.y = Math.sin(tempo * 2.3 + z.fase) * 0.4;
+    z.flash -= dt;
+    const emis = z.flash > 0 ? 0x802020 : z.gelo > 0 ? 0x1a5a90 : z.ia === 'rasante' ? 0x401010 : z.elite ? 0x403000 : 0;
+    if (ud.ultimoEmis !== emis) { ud.mats.forEach(m => m.emissive && m.emissive.setHex(emis)); ud.ultimoEmis = emis; }
+    z.gemido -= dt;
+    if (z.gemido <= 0) { z.gemido = rand(4, 9); if (dist < 26) som.gemido(dist, 0); }
+  }
+
+  function lancarCutelo(z) {
+    const hy = 1.7 * z.escala, x = z.x - Math.sin(z.yaw) * 0.6, zz = z.z - Math.cos(z.yaw) * 0.6;
+    const vel = 17, dist0 = Math.hypot(jog.x - x, jog.z - zz) || 1, tVoo = dist0 / vel;
+    const ax = jog.x + mov.x * tVoo * 0.6, az = jog.z + mov.z * tVoo * 0.6;   // mira um pouco à frente de onde você corre
+    const dx = ax - x, dz = az - zz, d = Math.hypot(dx, dz) || 1;
+    const m = criarCutelo(); m.scale.setScalar(1.5); m.rotation.y = Math.atan2(dx, dz);
+    const alvoY = jog.y + 1.1;
+    const p = { tipo: 'cutelo', m, x, y: hy, z: zz, vx: dx / d * vel, vz: dz / d * vel, vy: (alvoY - hy) / tVoo + 0.5 * 2.5 * tVoo, t: 3, dano: z.dano * 0.8 };
+    m.position.set(x, hy, zz);
+    const piv = new THREE.Group(); piv.add(m); piv.rotation.y = Math.atan2(dx, dz); m.rotation.set(0, 0, 0);
+    p.m = piv; piv.position.set(x, hy, zz); cena.add(piv);
+    // o giro é feito no filho
+    p.m.rotation.x = 0; p.giro = m;
+    projeteis.push(p);
+    som.faca();
+    if (!cuteloFalado) { cuteloFalado = true; falar('cutelo'); }
+  }
+  let cuteloFalado = false;
+
   function iaGritador(z, dt, dx, dz, dist) {
     z.cdGrito -= dt; z.iaT -= dt;
     if (z.cdGrito <= 0 && dist < 28) {
@@ -1750,8 +1909,31 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
   }
   function pular() {
     if (!jog.noChao || jog.morto || pausado) return;
+    const b = escalavel();
+    if (b) {
+      // escalada: sobe no carro, caixa ou mureta que está na sua frente
+      jog.vy = Math.sqrt(2 * 22 * (b.h - jog.y + 0.4)); jog.noChao = false;
+      jog.escalando = { b, t: 0.9 };
+      som.pulo(); som.passo();
+      if (!jog.subiuAlguma) { jog.subiuAlguma = true; feed('Lá de cima os zumbis comuns não te alcançam. Cuidado com Escaladores e Urubus!', '#9cf'); }
+      return;
+    }
     jog.vy = 7.6; jog.noChao = false;
     som.pulo();
+  }
+  // obstáculo baixo o suficiente para escalar (carro, caixa, mureta) bem na frente do jogador
+  function escalavel() {
+    const fx = -Math.sin(jog.yaw), fz = -Math.cos(jog.yaw);
+    for (const b of obst) {
+      if (b.h <= jog.y + 1.0 || b.h > jog.y + 2.5 || b.tipo === 'arvore' || b.tipo === 'poste') continue;
+      if (b.maxx - b.minx < 0.7 || b.maxz - b.minz < 0.7) continue;
+      const cx = clamp(jog.x, b.minx, b.maxx), cz = clamp(jog.z, b.minz, b.maxz);
+      const dx = cx - jog.x, dz = cz - jog.z, d = Math.hypot(dx, dz);
+      if (d > RAIO_JOG + 0.6) continue;
+      if (d > 0.05 && (dx * fx + dz * fz) / d < 0.25) continue;
+      return b;
+    }
+    return null;
   }
   function usarKit() {
     if (jog.kits <= 0 || jog.curando > 0 || jog.hp >= jog.hpMax || jog.morto) return;
@@ -1769,6 +1951,7 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
   function terminar(extraido) {
     if (acabou) return;
     acabou = true;
+    tocarMusica(extraido ? 'vitoria' : 'derrota');
     $('cartas').style.display = 'none';
     cancelAnimationFrame(raf);
     removerInput();
@@ -1784,7 +1967,8 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
       kills: armas.map(a => ({ uid: a.def.uid, kills: a.kills })),
       cartas: cartasPegas,
       objetivo: { completo: objCompleto, feitos: objFeitos, total: objTotal, nome: zona.objetivo ? zona.objetivo.nome : '' },
-      granadas: jog.granadas, kits: jog.kits, torretas: jog.torretas, molotovs: jog.molotovs, minas: jog.minas, iscas: jog.iscas,
+      granadas: jog.granadas, kits: jog.kits, torretas: jog.torretas, molotovs: jog.molotovs, minas: jog.minas, iscas: jog.iscas, crios: jog.crios, drones: jog.drones,
+      tempo: Math.round(tempo), raros: eventosRarosVistos,
       placar, xp: placar.xp + (extraido ? Math.round(200 * recompensa) : 0),
     };
     limpar();
@@ -1839,6 +2023,8 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
     if (e.code === 'KeyX') usarGadget('molotovs');
     if (e.code === 'KeyZ') usarGadget('minas');
     if (e.code === 'KeyB') usarGadget('iscas');
+    if (e.code === 'KeyN') usarGadget('crios');
+    if (e.code === 'KeyJ') usarGadget('drones');
     if (e.code === 'KeyH' || e.code === 'KeyF') usarKit();
     if (e.code === 'KeyE') { if (!interagir()) facada(); }
     if (e.code === 'KeyV') facada();
@@ -2085,6 +2271,89 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
     placar.xp += 300; placar.objetivo = true;
   }
 
+  // ---------- eventos RAROS (ajudam ou atrapalham) ----------
+  let raro = null, proxRaro = rand(25, 45);
+  const eventosRarosVistos = [];
+  function talvezEventoRaro(dt) {
+    if (raro) return atualizarRaro(dt);
+    if (estado !== 'onda' || onda < 2 || eventosRarosVistos.length >= 2 || jog.morto) return;
+    proxRaro -= dt;
+    if (proxRaro > 0) return;
+    proxRaro = 15;
+    if (Math.random() > 0.08) return;   // ~1 a cada 3 minutos de onda, no máximo 2 por raid
+    const lista = Object.entries(EVENTOS_RAROS).filter(([id]) => id !== 'revoada' || ZUMBIS.voador);
+    const tot = lista.reduce((a, [, e]) => a + e.peso, 0);
+    let x = Math.random() * tot, id = lista[0][0];
+    for (const [k, e] of lista) { x -= e.peso; if (x <= 0) { id = k; break; } }
+    iniciarRaro(id);
+  }
+  function iniciarRaro(id) {
+    const ev = EVENTOS_RAROS[id];
+    raro = { id, t: ev.dur, tick: 0 };
+    eventosRarosVistos.push(id);
+    placar.raros = (placar.raros || 0) + 1;
+    anunciar(`★ ${ev.nome} ★`, ev.cor, 3.6);
+    feed(ev.desc, ev.cor);
+    falar('raro_' + id, true);
+    if (ev.bom) som.raro(); else som.evento('horda');
+    if (id === 'helicoptero') som.aviao();
+    if (id === 'eclipse') { raro.hemi = hemi.intensity; hemi.intensity *= 0.35; }
+    if (id === 'revoada') for (let k = 0; k < 4 + Math.min(4, Math.floor(onda / 3)); k++) setTimeout(() => !acabou && spawnZumbi('voador'), k * 350);
+    if (id === 'terremoto') {
+      tremor = 0.9;
+      const tipos = Object.keys(zona.pool).filter(t => !ZUMBIS[t].voa);
+      for (let k = 0; k < 3 + Math.min(4, Math.floor(onda / 3)); k++) {
+        const a = rand(0, 6.28), d = rand(5, 9);
+        setTimeout(() => !acabou && spawnZumbi(escolher(tipos), { x: jog.x + Math.cos(a) * d, z: jog.z + Math.sin(a) * d }), 300 + k * 250);
+      }
+    }
+    if (id === 'mercador') {
+      let x = 0, z = 0;
+      for (let t = 0; t < 40; t++) {
+        const a = rand(0, 6.28), d = rand(12, 22);
+        x = clamp(jog.x + Math.cos(a) * d, -L + 4, L - 4); z = clamp(jog.z + Math.sin(a) * d, -L + 4, L - 4);
+        if (!bloq[Math.floor(z + L) * N + Math.floor(x + L)]) break;
+      }
+      const tier = Math.min(5, rolarTier(zona.loot) + (Math.random() < 0.25 ? 2 : 1));
+      soltarLoot('arma', x, z, novaArma(null, tier));
+      soltarLoot('mod', x + 1, z, rolarMod(1));
+      raro.marca = { x, z, f: fonte(x, 2, z, 0xc060ff, 30, 14) };
+    }
+  }
+  function atualizarRaro(dt) {
+    const ev = EVENTOS_RAROS[raro.id];
+    raro.t -= dt; raro.tick -= dt;
+    if (!evento && hudEvento) { hudEvento.style.display = 'block'; hudEvento.textContent = `★ ${ev.nome} ${Math.ceil(raro.t)}s`; hudEvento.style.color = ev.cor; }
+    if (raro.id === 'chuvaGrana' && raro.tick <= 0) {
+      raro.tick = 0.3;
+      const a = rand(0, 6.28), d = rand(1.5, 9);
+      soltarLoot('grana', jog.x + Math.cos(a) * d, jog.z + Math.sin(a) * d, Math.round(rand(20, 55) * recompensa));
+      for (let k = 0; k < 4; k++) particula(jog.x + rand(-8, 8), rand(6, 10), jog.z + rand(-8, 8), rand(-0.5, 0.5), -1, rand(-0.5, 0.5), 2.2, 0.12, 0x5ad070, 1.5);
+    }
+    if (raro.id === 'helicoptero' && raro.tick <= 0) {
+      raro.tick = 0.45;
+      const alvos = zumbis.filter(z => z.vivo && Math.hypot(z.x - jog.x, z.z - jog.z) < 32 && !(z.tipo === 'espectro' && z.revelado <= 0));
+      if (alvos.length) {
+        const z = escolher(alvos), y = (z.y || 0) + 1.1 * z.escala;
+        const ox = jog.x + Math.cos(tempo * 0.6) * 14, oz = jog.z + Math.sin(tempo * 0.6) * 14;
+        for (let k = 0; k < 3; k++) tracante(tmpA.set(ox, 24, oz), tmpB.set(z.x + rand(-0.3, 0.3), y, z.z + rand(-0.3, 0.3)), 0xffe080);
+        danoZumbi(z, (z.def.boss ? 70 : 120) * (1 + 0.06 * Math.min(onda, 20)), false, z.x, y + 0.3, z.z, 'bala', null, 1);
+        som.torreta();
+      }
+    }
+    if (raro.id === 'adrenalina') { const a = armas[atual]; if (a.pente < a.st.pente) { a.pente = a.st.pente; atualizarHudArma(); } }
+    if (raro.id === 'mutacao') for (const z of zumbis) if (z.vivo && !z.def.boss) z.hp = Math.min(z.hpMax, z.hp + z.hpMax * 0.03 * dt);
+    if (raro.id === 'terremoto') tremor = Math.max(tremor, 0.25);
+    if (raro.t <= 0) {
+      if (raro.id === 'eclipse' && raro.hemi != null) hemi.intensity = raro.hemi;
+      if (raro.marca) raro.marca.f.int = raro.marca.f.base = 0;
+      feed(`${ev.nome} acabou`, '#aaa');
+      if (!ev.bom) { const b = Math.round(30 * Math.min(onda, 30) * recompensa); ganho += b; placar.xp += 80; feed(`Sobreviveu ao ${ev.nome}! +${fmt(b)}`, ev.cor); }
+      raro = null;
+      if (!evento && hudEvento) hudEvento.style.display = 'none';
+    }
+  }
+
   // ---------- eventos de onda ----------
   let evento = null;       // { id, t, prox }
   const bombas = [];
@@ -2142,7 +2411,9 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
 
   function atualizarInteracao(dt) {
     interAtual = jog.morto ? null : melhorInter();
-    if (interAtual) { hudInter.style.display = 'block'; hudInter.textContent = (mobile ? '' : '[E] ') + interAtual._lab; } else hudInter.style.display = 'none';
+    if (interAtual) { hudInter.style.display = 'block'; hudInter.textContent = (mobile ? '' : '[E] ') + interAtual._lab; }
+    else if (jog.noChao && !jog.morto && escalavel()) { hudInter.style.display = 'block'; hudInter.textContent = mobile ? '⤒ Pule para subir' : '[Espaço] Subir'; }
+    else hudInter.style.display = 'none';
     if (btnInter) btnInter.style.display = interAtual ? 'flex' : 'none';
     // canais de ativação
     let canalAtivo = false;
@@ -2264,7 +2535,7 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
     const mag = Math.hypot(f, s);
     if (mag > 1) { f /= mag; s /= mag; }
     correndo = (teclas.ShiftLeft || teclas.ShiftRight || (mobile && Math.hypot(joy.dx, joy.dy) > 0.95)) && f > 0.5 && !gatilho && mira < 0.2;
-    let vel = 5.2 * st.lenta * (correndo ? 1.45 : 1) * (1 - mira * 0.4) * (jog.curando > 0 ? 0.6 : 1) * (1 + 0.04 * nv('velocidade')) * bonus.vel * (agarre ? 0.12 : 1);
+    let vel = 5.2 * st.lenta * (correndo ? 1.45 : 1) * (1 - mira * 0.4) * (jog.curando > 0 ? 0.6 : 1) * (1 + 0.04 * nv('velocidade')) * bonus.vel * (agarre ? 0.12 : 1) * (raro && raro.id === 'adrenalina' ? 1.35 : 1);
     const sy = Math.sin(jog.yaw), cy = Math.cos(jog.yaw);
     mov.x = (-sy * f + cy * s) * vel;
     mov.z = (-cy * f - sy * s) * vel;
@@ -2279,6 +2550,17 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
     if (nv('regen') && jog.semDano > 4 && jog.hp < jog.hpMax && !jog.morto) {
       jog.hp = Math.min(jog.hpMax, jog.hp + nv('regen') * dt);
       if (Math.floor(tempo * 4) !== Math.floor((tempo - dt) * 4)) atualizarHudVida();
+    }
+    if (jog.escalando) {
+      // enquanto sobe, puxa o jogador para cima do obstáculo
+      const e = jog.escalando, b = e.b;
+      e.t -= dt;
+      if (jog.y > b.h - 0.3) {
+        const tx = clamp(jog.x, b.minx + 0.45, b.maxx - 0.45), tz = clamp(jog.z, b.minz + 0.45, b.maxz - 0.45);
+        const ddx = tx - jog.x, ddz = tz - jog.z, dd = Math.hypot(ddx, ddz);
+        if (dd > 0.02) { const k = Math.min(dd, 4 * dt); jog.x += ddx / dd * k; jog.z += ddz / dd * k; }
+      }
+      if (e.t <= 0 || (jog.noChao && jog.y >= b.h - 0.05)) jog.escalando = null;
     }
     colidir(jog, RAIO_JOG, jog.y);
     // gravidade / pulo / subir em carros e caixas
@@ -2359,6 +2641,7 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
         ud.corpo.rotation.z = (z.giroQueda || 0) * k;
         ud.corpo.position.y = Math.sin(k * Math.PI) * 0.15 + 0.12 * k - Math.max(0, z.morte - 3.5) * 0.5;
         if (ud.bracoE) { ud.bracoE.rotation.x = 2.6 * k; ud.bracoD.rotation.x = 2.2 * k; }
+        if (ud.voador) { z.y = Math.max(0.25, (z.y || 0) - dt * 9); z.g.position.y = z.y; ud.asasVoo.forEach((a, j) => { a.rotation.z = (j ? -1 : 1) * 0.9 * k; }); }
         if (z.morte > 4.6) { cena.remove(z.g); z.g.userData.mats.forEach(m => m.dispose()); zumbis.splice(i, 1); }
         continue;
       }
@@ -2367,6 +2650,7 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
       const dx = jog.x - z.x, dz = jog.z - z.z, dist = Math.hypot(dx, dz);
       let mx = 0, mz = 0;
       const alcance = z.raio + RAIO_JOG + 0.45;
+      if (z.gelo > 0) z.gelo -= dt;
 
       if (z.fogo > 0) {
         z.fogo -= dt;
@@ -2375,6 +2659,9 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
         if (!z.vivo) continue;
       }
 
+      if (ud.voador) { atualizarVoador(z, ud, dt, dx, dz, dist); continue; }
+      // congelado: fica parado (chefe só fica lento)
+      const congelado = z.gelo > 0 && !z.def.boss;
       // comportamentos especiais
       if (z.buff > 0) z.buff -= dt;
       if (z.revelado > 0) z.revelado -= dt;
@@ -2390,7 +2677,7 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
         else if (z.tipo === 'gritador') ctrl = iaGritador(z, dt, dx, dz, dist);
         if (!z.vivo) continue;
       }
-      const cuspindo = !ctrl && z.tipo === 'cuspidor' && dist < 14 && dist > 4 && !jog.morto;
+      const cuspindo = !ctrl && !congelado && z.tipo === 'cuspidor' && dist < 14 && dist > 4 && !jog.morto;
       if (ctrl) { mx = ctrl.mx; mz = ctrl.mz; }
       else if (cuspindo) {
         z.cdCuspe -= dt;
@@ -2430,8 +2717,9 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
         const sx = z.x - o.x, sz = z.z - o.z, d2 = sx * sx + sz * sz, rr = z.raio + o.raio;
         if (d2 < rr * rr && d2 > 1e-6) { const d = Math.sqrt(d2); mx += sx / d * (rr - d) * 2.5; mz += sz / d * (rr - d) * 2.5; }
       }
+      if (congelado) { mx = 0; mz = 0; }
       const andando = Math.hypot(mx, mz) > 0.05;
-      const v = z.vel * (z.ataque > 0 ? 0.3 : 1) * (z.buff > 0 ? 1.4 : 1) * (z.surgir > 0 ? 0.15 : 1);
+      const v = z.vel * (z.ataque > 0 ? 0.3 : 1) * (z.buff > 0 ? 1.4 : 1) * (z.surgir > 0 ? 0.15 : 1) * (z.gelo > 0 ? 0.4 : 1) * (raro && raro.id === 'mutacao' ? 1.35 : 1);
       if (z.tipo === 'escalador' && dist < 16 && !jog.morto && !ctrl) { mx = dx / dist; mz = dz / dist; }
       z.x += mx * v * dt * (z.agarrando ? 0 : 1); z.z += mz * v * dt * (z.agarrando ? 0 : 1);
       if (z.tipo === 'escalador') { colidir(z, z.raio, 3.6); const alvoY = alturaChao(z.x, z.z, z.raio, 3.6); z.y = (z.y || 0) + (alvoY - (z.y || 0)) * Math.min(1, dt * 6); }
@@ -2449,12 +2737,12 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
       z.cdAtaque -= dt;
       if (z.tipo === 'inchado' && dist < 1.9 && !jog.morto) { z.hp = 0; matar(z, false); continue; }
       const mesmaAltura = Math.abs(jog.y - (z.y || 0)) < 1.6;
-      if (z.tipo === 'agarrador' && dist < alcance && mesmaAltura && !jog.morto && !z.agarrando && (z.cdAgarre || 0) <= 0 && jog.invul <= 0 && !agarre) {
+      if (z.tipo === 'agarrador' && dist < alcance && mesmaAltura && !congelado && !jog.morto && !z.agarrando && (z.cdAgarre || 0) <= 0 && jog.invul <= 0 && !agarre) {
         z.agarrando = true; agarre = { z, t: 2.6, hp0: z.hp };
         anunciar('AGARRADO! Facão (V) ou esquiva (C)', '#ff6040', 1.6); som.investida(); tremor = Math.max(tremor, 0.3);
       }
       z.cdAgarre = (z.cdAgarre || 0) - dt;
-      if (dist < alcance && mesmaAltura && z.cdAtaque <= 0 && z.ataque <= 0 && !jog.morto && z.ia === 'normal' && z.tonto <= 0 && !(z.surgir > 0) && !z.agarrando) z.ataque = 0.45;
+      if (dist < alcance && mesmaAltura && !congelado && z.cdAtaque <= 0 && z.ataque <= 0 && !jog.morto && z.ia === 'normal' && z.tonto <= 0 && !(z.surgir > 0) && !z.agarrando) z.ataque = 0.45;
       if (z.ataque > 0) {
         z.ataque -= dt;
         if (z.ataque <= 0) {
@@ -2465,7 +2753,7 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
       }
 
       // animação
-      z.fase += dt * v * (z.tipo === 'corredor' ? 3.2 : 2.4);
+      if (!congelado) z.fase += dt * v * (z.tipo === 'corredor' ? 3.2 : 2.4);
       const passo = andando ? Math.sin(z.fase) : 0;
       ud.pernaE.rotation.x = passo * 0.7;
       ud.pernaD.rotation.x = -passo * 0.7;
@@ -2487,12 +2775,13 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
       }
       if (z.ia === 'pisao' || (z.tipo === 'gritador' && z.iaT > 0)) { ud.bracoE.rotation.x = ud.bracoD.rotation.x = 2.9; }
       if (z.ia === 'prep') { ud.bracoD.rotation.x = 2.8; ud.corpo.rotation.x = 0.15; }
+      if (z.ia === 'arremesso') { ud.bracoD.rotation.x = 3.3 - (0.55 - Math.max(0, z.iaT)) * 2; ud.corpo.rotation.x = 0.2; }
       if (z.ia === 'carga') { ud.corpo.rotation.x = -0.5; ud.bracoD.rotation.x = 1.6; }
       if (z.tonto > 0) { ud.corpo.rotation.z = Math.sin(tempo * 8) * 0.15; } else ud.corpo.rotation.z = 0;
 
       z.flash -= dt;
       const aviso = z.ia === 'prep' || z.ia === 'pisao';
-      const emis = z.flash > 0 ? 0x802020 : aviso ? (Math.sin(tempo * 30) > 0 ? 0xa02000 : 0x400000) : z.fogo > 0 ? (Math.random() < 0.5 ? 0x602000 : 0x301000)
+      const emis = z.flash > 0 ? 0x802020 : z.gelo > 0 ? 0x1a5a90 : aviso ? (Math.sin(tempo * 30) > 0 ? 0xa02000 : 0x400000) : z.fogo > 0 ? (Math.random() < 0.5 ? 0x602000 : 0x301000)
         : z.buff > 0 ? 0x401808 : z.elite ? 0x403000 : 0x000000;
       if (ud.ultimoEmis !== emis) { ud.mats.forEach(m => m.emissive.setHex(emis)); ud.ultimoEmis = emis; }
 
@@ -2508,6 +2797,7 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
       }
     }
     hud.vivos.textContent = estado === 'onda' ? `Zumbis: ${vivos + filaSpawn.length}` : estado === 'extracao' ? 'VÁ PARA O HELIPONTO' : 'Prepare-se';
+    tocarMusica(chefeVivo && chefeVivo.def.boss ? 'chefe' : 'raid');
     if (chefeVivo) {
       hud.bossBar.style.display = 'block';
       hud.bossFill.style.width = (chefeVivo.hp / chefeVivo.hpMax * 100) + '%';
@@ -2518,6 +2808,8 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
     }
     atualizarInteracao(dt);
     atualizarEvento(dt);
+    talvezEventoRaro(dt);
+    atualizarDrones(dt);
     atualizarGadgets(dt);
     atualizarAgarre(dt);
     atualizarTorretas(dt);
@@ -2529,7 +2821,7 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
     for (let i = projeteis.length - 1; i >= 0; i--) {
       const p = projeteis[i];
       p.t -= dt;
-      p.vy -= (p.tipo === 'granada' ? 20 : 9) * dt;
+      p.vy -= (p.tipo === 'granada' ? 20 : p.tipo === 'cutelo' ? 2.5 : 9) * dt;
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
       let remover = false;
       if (p.tipo === 'granadaL') {
@@ -2538,6 +2830,29 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
         for (const z of zumbis) if (z.vivo && Math.hypot(z.x - p.x, z.z - p.z) < z.raio + 0.3 && p.y < z.corpoAlt * z.escala + 0.3) bateu = true;
         if (Math.random() < 0.8) particula(p.x, p.y, p.z, 0, 0.5, 0, 0.4, 0.07, 0xb0b0b0, -0.5);
         if (bateu) { remover = true; explodirArma = p.arma; explodir(p.x, Math.max(0.3, p.y), p.z, 4.6, p.dano, 'lanca'); explodirArma = null; }
+      } else if (p.tipo === 'cutelo') {
+        // cutelo do Açougueiro: voa girando, acerta você ou crava no chão/parede
+        if (p.giro) p.giro.rotation.x -= dt * 16;
+        if (Math.random() < 0.5) particula(p.x, p.y, p.z, 0, 0, 0, 0.2, 0.04, 0xc0c8d0, 0);
+        const dj = Math.hypot(p.x - jog.x, p.z - jog.z);
+        if (dj < 0.9 && p.y > jog.y - 0.3 && p.y < jog.y + 2.1) {
+          danoJogador(p.dano, false, { x: p.x - p.vx, z: p.z - p.vz }); sangue(p.x, p.y, p.z, 12); som.facaHit(); remover = true;
+        } else {
+          let cravou = p.y < 0.15 || p.t <= 0;
+          for (const b of obst) if (p.x > b.minx && p.x < b.maxx && p.z > b.minz && p.z < b.maxz && p.y < b.h) cravou = true;
+          if (cravou) {
+            som.facaHit(); faiscas(p.x, Math.max(0.2, p.y), p.z);
+            const m = p.m; p.m = null; m.position.set(p.x, Math.max(0.25, p.y), p.z); if (p.giro) p.giro.rotation.x = -0.6;
+            setTimeout(() => { if (!acabou) cena.remove(m); }, 6000);
+            remover = true;
+          }
+        }
+      } else if (p.tipo === 'crio') {
+        let quebrou = p.y < 0.1 || p.t <= 0;
+        for (const b of obst) if (p.x > b.minx && p.x < b.maxx && p.z > b.minz && p.z < b.maxz && p.y < b.h) quebrou = true;
+        for (const z of zumbis) if (z.vivo && Math.hypot(z.x - p.x, z.z - p.z) < z.raio + 0.3 && p.y < (z.y || 0) + z.corpoAlt * z.escala + 0.3) quebrou = true;
+        if (Math.random() < 0.6) particula(p.x, p.y, p.z, 0, 0, 0, 0.3, 0.05, 0xc0f0ff, 0);
+        if (quebrou) { remover = true; congelar(clamp(p.x, -L + 2, L - 2), clamp(p.z, -L + 2, L - 2), 5.5); }
       } else if (p.tipo === 'molotov') {
         let quebrou = p.y < 0.1 || p.t <= 0;
         for (const b of obst) if (p.x > b.minx && p.x < b.maxx && p.z > b.minz && p.z < b.maxz && p.y < b.h) quebrou = true;
@@ -2921,7 +3236,7 @@ export function iniciarRaid({ canvas, zona, loadout, opcoes, mobile, onFim, modo
   marca('pronto');
   raf = requestAnimationFrame(t => { ultimo = t; quadro(t); });
 
-  if (location.search.includes('debug')) window.__raid = { baus, portas, objetivos, interativos, perigos, quebraveis, fontes, cofres, obst, tp(x, z) { jog.x = x; jog.z = z; jog.y = 0; }, interagir, abrirPorta, abrirBau, iniciarObjetivo, completarObjetivo, iniciarEvento, terminarEvento, get evento() { return evento; }, oferecerCartas, aplicarCarta, usarGadget, minas, get distracao() { return distracao; }, bonus, get escolhendo() { return escolhendo; }, get energia() { return energia; }, get objFeitos() { return objFeitos; }, get interAtual() { return interAtual; }, modsAchados, get placar2() { return placar; }, falar, jog, zumbis, armas, spawnZumbi, set onda(v) { onda = v; }, get estado() { return estado; }, fire(v) { gatilho = v; disparoSolto = true; }, pular() { timerEstado = 0; }, matarTodos() { filaSpawn = []; zumbis.forEach(z => z.vivo && matar(z, false)); }, mirar(v) { mirando = v; }, pularAgora: pular, get alvo() { return alvoAssist; }, facada, esquivar, colocarTorreta, lancarSuprimento, placar, get ganho() { return ganho; } };
+  if (location.search.includes('debug')) window.__raid = { iniciarRaro, get raro() { return raro; }, drones, terminar, escalavel, baus, portas, objetivos, interativos, perigos, quebraveis, fontes, cofres, obst, tp(x, z) { jog.x = x; jog.z = z; jog.y = 0; }, interagir, abrirPorta, abrirBau, iniciarObjetivo, completarObjetivo, iniciarEvento, terminarEvento, get evento() { return evento; }, oferecerCartas, aplicarCarta, usarGadget, minas, get distracao() { return distracao; }, bonus, get escolhendo() { return escolhendo; }, get energia() { return energia; }, get objFeitos() { return objFeitos; }, get interAtual() { return interAtual; }, modsAchados, get placar2() { return placar; }, falar, jog, zumbis, armas, spawnZumbi, set onda(v) { onda = v; }, get estado() { return estado; }, fire(v) { gatilho = v; disparoSolto = true; }, pular() { timerEstado = 0; }, matarTodos() { filaSpawn = []; zumbis.forEach(z => z.vivo && matar(z, false)); }, mirar(v) { mirando = v; }, pularAgora: pular, get alvo() { return alvoAssist; }, facada, esquivar, colocarTorreta, lancarSuprimento, placar, get ganho() { return ganho; } };
   return {
     pausar,
     abandonar() { pausado = false; terminar(false); },

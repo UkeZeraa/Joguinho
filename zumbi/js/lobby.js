@@ -5,10 +5,12 @@ import {
   SLOTS_MOD, MODS, MOD_POR_ID, EVENTOS, modCabe, slotLiberado, maestria, killsParaNivel,
   stats, barras, rolarTier, novaArma, carregar, salvar, resetar, armaPorUid, fmt,
   xpProximo, gerarMissao, zonaLiberada, CONQUISTAS, CARTAS, desafioDiario, hojeStr, pontosDiario,
+  COSMETICOS, COS_POR_ID, SLOTS_COS, RARIDADE_COS, MOEDA, cosLiberado, poderDe, resumoPerfil, GADGETS,
 } from './dados.js';
-import { criarArma, criarZumbi } from './modelos.js';
+import { criarArma, criarZumbi, criarSobrevivente } from './modelos.js';
+import { online, conectar, enviarPerfil, comecarRaid, terminarRaid, ranking as buscarRanking, comprarCosmetico, esc } from './online.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { iniciarAudio, som, setSom } from './audio.js';
+import { iniciarAudio, som, setSom, tocarMusica } from './audio.js';
 import { iniciarRaid } from './raid.js';
 
 const $ = id => document.getElementById(id);
@@ -19,11 +21,11 @@ let save = carregar();
 setSom(save.opcoes.som);
 const MAX_INV = 40;
 
-let aba = 'equip';
+let aba = 'raid';
 let slotFoco = 'primaria';
 let armaFoco = null;        // uid em destaque na vitrine
 let filtroTier = -1;
-let zonaSel = 0;
+let zonaSel = -1;          // -1: escolhe sozinho a melhor zona para o nível
 let raidAtual = null;
 let modo = 'raid';
 let raidDiaria = null;      // desafio diário em andamento
@@ -120,6 +122,87 @@ function loopPreview(t) {
 }
 requestAnimationFrame(loopPreview);
 
+// ---------------- palco do personagem (tela Jogar, Visual e fim de raid) ----------------
+function criarPalco(canvas, { chao = true, fundo = null } = {}) {
+  const R = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: !fundo });
+  R.setPixelRatio(Math.min(devicePixelRatio, 2));
+  R.outputColorSpace = THREE.SRGBColorSpace;
+  R.toneMapping = THREE.ACESFilmicToneMapping;
+  R.toneMappingExposure = 1.15;
+  const cena = new THREE.Scene();
+  if (fundo) { cena.background = new THREE.Color(fundo); cena.fog = new THREE.Fog(fundo, 6, 22); }
+  { const pm = new THREE.PMREMGenerator(R); cena.environment = pm.fromScene(new RoomEnvironment(R), 0.04).texture; pm.dispose(); }
+  cena.add(new THREE.HemisphereLight(0xffe8d8, 0x2a1a14, 0.9));
+  const sol = new THREE.DirectionalLight(0xfff0e0, 2.4); sol.position.set(2, 4, 3); cena.add(sol);
+  const contra = new THREE.DirectionalLight(0xff6040, 1.6); contra.position.set(-3, 2, -3); cena.add(contra);
+  if (chao) {
+    const disco = new THREE.Mesh(new THREE.CircleGeometry(1.4, 40), new THREE.MeshStandardMaterial({ color: 0x1a1414, roughness: 0.9 }));
+    disco.rotation.x = -Math.PI / 2; cena.add(disco);
+    const aro = new THREE.Mesh(new THREE.RingGeometry(1.32, 1.42, 48), new THREE.MeshBasicMaterial({ color: 0xd8331f, toneMapped: false }));
+    aro.rotation.x = -Math.PI / 2; aro.position.y = 0.005; cena.add(aro);
+  }
+  const cam = new THREE.PerspectiveCamera(32, 1, 0.1, 60);
+  const piv = new THREE.Group(); cena.add(piv);
+  let boneco = null, chave = '', giro = 0.5, auto = true, arrasto = null;
+  canvas.addEventListener('pointerdown', e => { arrasto = e.clientX; auto = false; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', e => { if (arrasto !== null) { giro += (e.clientX - arrasto) * 0.012; arrasto = e.clientX; } });
+  canvas.addEventListener('pointerup', () => { arrasto = null; setTimeout(() => auto = true, 3000); });
+  const p = {
+    cena, cam, R, piv, extra: new THREE.Group(), girar: true,
+    setVisual(v, arma) {
+      const k = JSON.stringify(v) + (arma ? arma.uid + arma.camo + arma.tier : '');
+      if (k === chave) return;
+      chave = k;
+      if (boneco) { piv.remove(boneco); boneco.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose?.(); }); }
+      boneco = criarSobrevivente(v);
+      if (arma) {
+        const m = criarArma(arma); m.scale.setScalar(1.15);
+        m.position.set(0.05, -0.55, -0.22); m.rotation.set(-1.2, 0, 0);
+        boneco.userData.bracos[1].add(m);
+        boneco.userData.bracos[1].rotation.x = 0.9; boneco.userData.bracos[0].rotation.x = 0.75; boneco.userData.bracos[0].rotation.z = 0.45;
+      }
+      piv.add(boneco);
+    },
+    get boneco() { return boneco; },
+    quadro(t, camFn) {
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      if (!w || !h) return;
+      const pr = R.getPixelRatio();
+      if (canvas.width !== Math.floor(w * pr) || canvas.height !== Math.floor(h * pr)) R.setSize(w, h, false);
+      cam.aspect = w / h; cam.updateProjectionMatrix();
+      if (camFn) camFn(cam, t);
+      else { const d = Math.max(4.6, 3.6 / Math.min(1, cam.aspect)); cam.position.set(0, 1.35, d); cam.lookAt(0, 0.95, 0); }
+      if (p.girar) { if (auto) giro += 0.006; piv.rotation.y = giro; }
+      if (boneco) {
+        const ud = boneco.userData;
+        ud.corpo.position.y = Math.sin(t * 1.6) * 0.012;                // respirando
+        ud.cab.rotation.y = Math.sin(t * 0.7) * 0.25;
+      }
+      R.render(cena, cam);
+    },
+  };
+  cena.add(p.extra);
+  return p;
+}
+const palcoJogar = criarPalco($('bonecoJogar'));
+const palcoVisual = criarPalco($('bonecoVisual'));
+let cosPrevia = null;   // item que está sendo visto (ainda não equipado)
+function armaDoBoneco() { return armaPorUid(save, save.equip.primaria) || armaPorUid(save, save.equip.secundaria); }
+function visualAtual() {
+  // nunca mostra item que a pessoa não tem (exceto na prévia da aba Visual)
+  const v = { ...save.visual };
+  for (const sl of SLOTS_COS) if (v[sl.id] && !temCos(COS_POR_ID[v[sl.id]])) v[sl.id] = sl.id === 'roupa' ? 'sobrevivente' : null;
+  return v;
+}
+function temCos(c) { return !!c && (cosLiberado(save, c) || online.cosmeticos.includes(c.id)); }
+(function loopPalcos(t) {
+  requestAnimationFrame(loopPalcos);
+  if (raidAtual) return;
+  const s = t / 1000;
+  if (aba === 'raid') { palcoJogar.setVisual(visualAtual(), armaDoBoneco()); palcoJogar.quadro(s); }
+  if (aba === 'visual') { palcoVisual.setVisual(cosPrevia ? { ...visualAtual(), [cosPrevia.slot]: cosPrevia.id } : visualAtual(), null); palcoVisual.quadro(s); }
+})(0);
+
 // ---------------- helpers de UI ----------------
 function tagTier(t) { return `<span class="tag" style="background:${TIERS[t].cor}">${TIERS[t].nome}</span>`; }
 function equipadaEm(uid) {
@@ -127,7 +210,13 @@ function equipadaEm(uid) {
   if (save.equip.secundaria === uid) return 'secundaria';
   return null;
 }
-function gravar() { salvar(save); $('grana').textContent = fmt(save.grana); }
+function gravar() {
+  salvar(save);
+  $('grana').textContent = fmt(save.grana);
+  $('cerebros').textContent = online.logado ? online.cerebros.toLocaleString('pt-BR') : online.disponivel ? 'Entrar' : '–';
+  $('carteiraCerebros').style.display = online.disponivel ? '' : 'none';
+  $('conta').innerHTML = online.logado ? `@${esc(online.username)}` : '';
+}
 function ordenarInv() { save.inv.sort((a, b) => b.tier - a.tier || a.tipo.localeCompare(b.tipo)); }
 
 function cartaArma(a, extras = '') {
@@ -140,7 +229,7 @@ function cartaArma(a, extras = '') {
 }
 
 // ---------------- abas ----------------
-document.querySelectorAll('#abas button').forEach(b => b.addEventListener('click', () => { iniciarAudio(); som.clique(); trocarAba(b.dataset.aba); }));
+document.querySelectorAll('#abas button').forEach(b => b.addEventListener('click', () => { iniciarAudio(); tocarMusica('lobby'); som.clique(); trocarAba(b.dataset.aba); }));
 function trocarAba(id) {
   aba = id;
   document.querySelectorAll('#abas button').forEach(b => b.classList.toggle('on', b.dataset.aba === id));
@@ -156,6 +245,8 @@ function render() {
   if (aba === 'pericias') renderPericias();
   if (aba === 'missoes') renderMissoes();
   if (aba === 'bestiario') renderBestiario();
+  if (aba === 'visual') renderVisual();
+  if (aba === 'ranking') renderRanking();
   const prontas = save.missoes.filter(m => m.progresso >= m.qtd).length;
   document.querySelector('[data-aba="missoes"]').textContent = 'Missões' + (prontas ? ` (${prontas}!)` : '');
   document.querySelector('[data-aba="pericias"]').textContent = 'Perícias' + (save.pontos ? ` (+${save.pontos})` : '');
@@ -181,7 +272,7 @@ function renderEquip() {
     slotArma('secundaria', 'Arma secundária', sec) +
     `<div class="slot ${slotFoco === 'colete' ? 'foco' : ''}" data-slot="colete"><div class="rot">Colete</div>
       <div class="nome">${colete.nome}</div><div class="sub">${colete.armadura ? '+' + colete.armadura + ' de armadura' : 'Sem proteção'}</div></div>` +
-    qtd('granadas') + qtd('kits') + qtd('torretas') + qtd('molotovs') + qtd('minas') + qtd('iscas');
+    qtd('granadas') + qtd('kits') + qtd('torretas') + GADGETS.map(qtd).join('');
 
   $('slots').querySelectorAll('[data-slot]').forEach(el => el.addEventListener('click', e => {
     if (e.target.dataset.comprar) return;
@@ -458,67 +549,165 @@ function abrirCaixa(caixa) {
 }
 $('roletaOk').addEventListener('click', () => { $('roleta').classList.remove('on'); render(); });
 
-// ---------------- RAID ----------------
+// ---------------- JOGAR (tela inicial) ----------------
+function zonaRecomendada() {
+  let melhor = 0;
+  ZONAS.forEach((z, i) => { if (zonaLiberada(save, z) && save.nivel >= z.nivelRec) melhor = i; });
+  return melhor;
+}
 function renderRaid() {
+  if (zonaSel < 0 || !zonaLiberada(save, ZONAS[zonaSel])) zonaSel = zonaRecomendada();
+  const pod = poderDe(save);
+  const prox = xpProximo(save.nivel);
+  $('jogadorInfo').innerHTML = `<div class="jiNome">${online.logado ? '@' + esc(online.username) : 'Sobrevivente'}</div>
+    <div class="jiLinha"><span>Nível <b>${save.nivel}</b></span><span>Poder <b class="poder">⚡ ${pod.toLocaleString('pt-BR')}</b></span></div>
+    <div class="xpBarra"><i style="width:${Math.min(100, save.xp / prox * 100)}%"></i></div>
+    ${online.disponivel && !online.logado ? `<a class="btn mini" href="${esc(online.entrarUrl)}">Entrar para aparecer no ranking</a>` : ''}`;
+
   $('modos').innerHTML = [
-    ['raid', 'Raid', 'Ondas fixas, chefe no final e extração'],
-    ['sobrevivencia', 'Sobrevivência', `Ondas infinitas · recorde: onda ${save.stats.melhorSobrevivencia || 0}`],
-    ['diario', 'Desafio diário', save.diario && save.diario.data === hojeStr() ? `Recorde de hoje: ${save.diario.melhor} pts` : 'Zona, armas e modificadores do dia'],
+    ['raid', '🚁 Raid', 'Ondas, chefe e extração'],
+    ['sobrevivencia', '♾ Sobrevivência', `Recorde: onda ${save.stats.melhorSobrevivencia || 0}`],
+    ['diario', '📅 Desafio do dia', save.diario && save.diario.data === hojeStr() ? `Recorde: ${save.diario.melhor} pts` : 'Igual para todos hoje'],
   ].map(([id, nome, d]) => `<button data-modo="${id}" class="${modo === id ? 'on' : ''}">${nome}<small>${d}</small></button>`).join('');
   $('modos').querySelectorAll('[data-modo]').forEach(b => b.addEventListener('click', () => { modo = b.dataset.modo; som.clique(); renderRaid(); }));
 
+  const s0 = save.stats;
+  $('estatisticas').innerHTML = `Raids: ${s0.raids} · Extrações: ${s0.extracoes} · Mortes: ${s0.mortes} · Zumbis abatidos: ${s0.abates} · Headshots: ${s0.headshots || 0}`;
+
   if (modo === 'diario') {
     const d = desafioDiario(), z = ZONAS[d.zonaIdx], feito = save.diario && save.diario.data === d.data;
-    $('zonas').innerHTML = `<div class="diarioBox" style="flex:1">
-      <b>DESAFIO DE ${d.data.split('-').reverse().join('/')}</b> — igual para todo mundo hoje.<br>
-      Zona: <b>${z.nome}</b> (${z.ondas} ondas, chefe ${z.chefes.map(c => ZUMBIS[c].nome).join(' + ')})<br>
-      Modificadores: <b>${d.mods.map(id => MODIFICADORES.find(m => m.id === id).nome).join(' + ')}</b><br>
-      Armas fornecidas: <b>${d.armas.map(a => `${TIPOS[a.tipo].nome} ${TIERS[a.tier].nome}`).join(' + ')}</b> · Colete Tático · 2 granadas · 2 kits · 1 torreta<br>
-      Seus itens não são gastos. O loot que você extrair é seu. Pontos = abates ×10 + ondas ×100 + extração 1000 + objetivo 500.<br>
-      ${feito ? `Recorde de hoje: <b>${save.diario.melhor} pts</b>${save.diario.premio ? ' · prêmio do dia já recebido ✔' : ''}` : 'Primeira extração do dia: <b>+$1.500 e 1 acessório</b>.'}</div>`;
+    $('zonaDica').textContent = '';
+    $('zonas').innerHTML = `<div class="diarioBox">
+      <b>Desafio de ${d.data.split('-').reverse().join('/')}</b> · <b>${z.nome}</b> · ${d.mods.map(id => MODIFICADORES.find(m => m.id === id).nome).join(' + ')}<br>
+      Armas fornecidas: <b>${d.armas.map(a => `${TIPOS[a.tipo].nome} ${TIERS[a.tier].nome}`).join(' + ')}</b>. Seus itens não são gastos e o loot extraído é seu.<br>
+      ${feito ? `Recorde de hoje: <b>${save.diario.melhor} pts</b>${save.diario.premio ? ' · prêmio já recebido ✔' : ''}` : 'Primeira extração do dia: <b>+$1.500 e 1 acessório</b>.'}</div>`;
+    $('resumoLoadout').innerHTML = '<span class="sub">Equipamento fornecido pelo desafio.</span>';
+    $('resumoRecompensa').textContent = '';
     $('mods').innerHTML = '';
-    const s0 = save.stats;
-    $('resumoLoadout').innerHTML = '';
-    $('estatisticas').innerHTML = `Raids: ${s0.raids} · Extrações: ${s0.extracoes} · Mortes: ${s0.mortes} · Zumbis abatidos: ${s0.abates}`;
     return;
   }
-  if (!zonaLiberada(save, ZONAS[zonaSel])) zonaSel = 0;
+  const rec = zonaRecomendada();
+  $('zonaDica').textContent = zonaSel === rec ? '' : `recomendada para você: ${ZONAS[rec].nome}`;
   $('zonas').innerHTML = ZONAS.map((z, i) => {
-    const cor = '#' + z.neblina.toString(16).padStart(6, '0'), luz = '#' + z.luz.toString(16).padStart(6, '0');
-    const tot = z.loot.reduce((a, b) => a + b, 0);
-    const lib = zonaLiberada(save, z);
+    const lib = zonaLiberada(save, z), luz = '#' + z.luz.toString(16).padStart(6, '0'), cor = '#' + z.neblina.toString(16).padStart(6, '0');
     const req = z.requer && ZONAS.find(o => o.id === z.requer);
-    return `<div class="zona ${zonaSel === i ? 'on' : ''} ${lib ? '' : 'bloq'}" data-z="${i}">
-      <div class="img" style="background:linear-gradient(180deg, ${cor}, #000), radial-gradient(circle at 70% 30%, ${luz}55, transparent 50%);background-blend-mode:screen"></div>
-      <h4>${lib ? '' : '🔒 '}${z.nome}</h4><div class="dif">${'☠'.repeat(Math.round(z.dif * 1.5))} · ${z.ondas} ondas · recompensa ×${z.recompensa}</div>
-      <div class="zinfo" style="color:${save.nivel >= z.nivelRec ? '#7dff8e' : '#ff9a70'}">Nível recomendado: ${z.nivelRec}${save.nivel < z.nivelRec ? ' (você está no ' + save.nivel + ': vai ser difícil!)' : ' ✔'}</div>
-      <p>${lib ? z.descricao : `Extraia de <b>${req.nome}</b> para liberar.`}</p>
-      <p style="margin-top:4px">Chefe: <b style="color:#ff7090">${z.chefes.map(c => ZUMBIS[c].nome).join(' + ')}</b></p>
-      <p class="zinfo">🗺 Mapa ${z.tam * 2}×${z.tam * 2} m · ◆ ${z.objetivo.nome} (${z.objetivo.qtd}) → <b>${z.objetivo.cofre}</b><br>⚡ Eventos: ${z.eventos.map(e => EVENTOS[e].nome).join(', ')}</p>
-      <div class="chances" style="margin-top:8px">${z.loot.map((p, k) => `<i style="width:${p / tot * 100}%;background:${TIERS[k].cor}"></i>`).join('')}</div>
-      <div class="chancesTxt">Loot · chance de Mítico ${(z.loot[5] / tot * 100).toFixed(z.loot[5] / tot < 0.01 ? 2 : 0)}%</div></div>`;
+    const dificil = save.nivel < z.nivelRec;
+    return `<button class="zonaMini ${zonaSel === i ? 'on' : ''} ${lib ? '' : 'bloq'}" data-z="${i}" style="--luz:${luz};--neb:${cor}">
+      <span class="zNome">${lib ? '' : '🔒 '}${z.nome}</span>
+      <span class="zDif">${'☠'.repeat(Math.max(1, Math.round(z.dif * 1.5)))}</span>
+      <span class="zSub">${lib ? `${z.ondas} ondas · ×${z.recompensa}` : `extraia de ${req.nome}`}</span>
+      ${i === rec ? '<span class="zSelo">RECOMENDADA</span>' : dificil && lib ? `<span class="zSelo aviso">nível ${z.nivelRec}+</span>` : ''}</button>`;
   }).join('');
   $('zonas').querySelectorAll('[data-z]').forEach(el => el.addEventListener('click', () => {
-    if (!zonaLiberada(save, ZONAS[+el.dataset.z])) return aviso('Zona bloqueada');
+    if (!zonaLiberada(save, ZONAS[+el.dataset.z])) return aviso('Zona bloqueada: extraia da zona anterior para liberar');
     zonaSel = +el.dataset.z; som.clique(); renderRaid();
   }));
 
+  const z = ZONAS[zonaSel];
   const bonus = MODIFICADORES.filter(m => modsSel.has(m.id)).reduce((a, m) => a + m.bonus, 0);
   $('mods').innerHTML = MODIFICADORES.map(m => `<div class="mod ${modsSel.has(m.id) ? 'on' : ''}" data-mod="${m.id}">
-    <b>${m.icone} ${m.nome}</b> <span class="bon">+${Math.round(m.bonus * 100)}%</span><br>${m.desc}</div>`).join('') +
-    `<div style="align-self:center;font-weight:800;color:#7dff8e">Recompensa total: ×${(ZONAS[zonaSel].recompensa * (1 + bonus)).toFixed(2)}</div>`;
+    <b>${m.icone} ${m.nome}</b> <span class="bon">+${Math.round(m.bonus * 100)}%</span><br>${m.desc}</div>`).join('');
   $('mods').querySelectorAll('[data-mod]').forEach(el => el.addEventListener('click', () => {
     const id = el.dataset.mod;
     if (modsSel.has(id)) modsSel.delete(id); else modsSel.add(id);
     som.clique(); renderRaid();
   }));
+  $('resumoRecompensa').innerHTML = `<b>${z.nome}</b>: ${z.descricao}<br>Chefe: <b style="color:#ff7090">${z.chefes.map(c => ZUMBIS[c].nome).join(' + ')}</b> · Recompensa ×${(z.recompensa * (1 + bonus)).toFixed(2)}${modsSel.size ? ` (com ${modsSel.size} modificador${modsSel.size > 1 ? 'es' : ''})` : ''}`;
 
   const prim = armaPorUid(save, save.equip.primaria), sec = armaPorUid(save, save.equip.secundaria);
   const col = COLETES.find(c => c.id === save.colete);
   $('resumoLoadout').innerHTML = [prim, sec].filter(Boolean).map(a => `<div class="item" style="--cor:${TIERS[a.tier].cor};cursor:default"><img src="${miniatura(a)}"><div><div class="t">${TIERS[a.tier].nome}</div><div class="n">${a.nome}</div></div></div>`).join('') +
-    `<div class="item" style="--cor:#5ab0ff;cursor:default"><div><div class="t">Equipamento · Nível ${save.nivel}</div><div class="n">${col.nome} · 💣${save.granadas} · ✚${save.kits} · ⚙${save.torretas || 0}</div></div></div>`;
-  const s = save.stats;
-  $('estatisticas').innerHTML = `Raids: ${s.raids} · Extrações: ${s.extracoes} · Mortes: ${s.mortes} · Zumbis abatidos: ${s.abates} · Headshots: ${s.headshots || 0}`;
+    `<div class="item" style="--cor:#5ab0ff;cursor:default"><div><div class="t">${col.nome}</div><div class="n">💣${save.granadas} ✚${save.kits} ⚙${save.torretas || 0} ${GADGETS.map(g => CONSUMIVEIS[g].icone + (save[g] || 0)).join(' ')}</div></div></div>`;
+}
+document.querySelectorAll('[data-ir]').forEach(b => b.addEventListener('click', () => { som.clique(); trocarAba(b.dataset.ir); }));
+
+// ---------------- VISUAL (cosméticos) ----------------
+let cosSlot = 'roupa';
+function precoCos(c) {
+  if (c.gratis) return 'Grátis';
+  if (c.chefe) return `Relíquia: só cai do chefe ${ZUMBIS[c.chefe] ? ZUMBIS[c.chefe].nome : c.chefe} (muito rara)`;
+  if (c.nivel && !c.preco) return `Libera no nível ${c.nivel}`;
+  return `${MOEDA.icone} ${c.preco} ${MOEDA.nome}`;
+}
+function renderVisual() {
+  const v = visualAtual();
+  $('cosSlots').innerHTML = `<div class="saldoCos">${MOEDA.icone} <b>${online.logado ? online.cerebros.toLocaleString('pt-BR') : '–'}</b> ${MOEDA.nome}
+      ${online.disponivel ? (online.logado ? `<a class="btn mini verde" href="${esc(online.comprarUrl)}" target="_top">Comprar ${MOEDA.nome}</a>` : `<a class="btn mini" href="${esc(online.entrarUrl)}">Entrar para comprar</a>`)
+        : '<small>Jogue pelo site do Conselho para comprar com Pix ou cartão.</small>'}</div>` +
+    SLOTS_COS.map(sl => {
+      const c = COS_POR_ID[v[sl.id]];
+      const rar = c ? RARIDADE_COS[c.rar] : null;
+      return `<div class="slot ${cosSlot === sl.id ? 'foco' : ''}" data-cslot="${sl.id}" style="border-left:4px solid ${rar ? rar.cor : '#444'}">
+        <div class="rot">${sl.icone} ${sl.nome}</div><div class="nome" style="color:${rar ? rar.cor : '#777'}">${c ? c.nome : 'Nada'}</div></div>`;
+    }).join('') + `<p class="sub" style="margin-top:6px">Os itens são só visuais e vão aparecer para os outros no multiplayer. As <b style="color:${RARIDADE_COS[6].cor}">Relíquias</b> caem dos chefes, muito raramente.</p>`;
+  $('cosSlots').querySelectorAll('[data-cslot]').forEach(el => el.addEventListener('click', () => { cosSlot = el.dataset.cslot; cosPrevia = null; som.clique(); renderVisual(); }));
+  const lista = COSMETICOS.filter(c => c.slot === cosSlot).sort((a, b) => (temCos(b) - temCos(a)) || a.rar - b.rar);
+  $('cosTitulo').textContent = SLOTS_COS.find(x => x.id === cosSlot).nome;
+  const nada = cosSlot !== 'roupa' ? `<div class="item ${!v[cosSlot] ? 'on' : ''}" data-cos="" style="--cor:#555"><div><div class="n">Nada</div><div class="t">tirar</div></div></div>` : '';
+  $('cosLista').innerHTML = nada + lista.map(c => {
+    const rar = RARIDADE_COS[c.rar], tem = temCos(c), eq = v[cosSlot] === c.id;
+    return `<div class="item ${eq ? 'on' : ''} ${tem ? '' : 'trancado'} ${c.rar === 6 ? 'reliquia' : ''}" data-cos="${c.id}" style="--cor:${rar.cor}">
+      <div style="flex:1"><div class="t">${rar.nome}</div><div class="n">${c.nome}</div><div class="desc">${tem ? (eq ? 'Equipado' : 'Seu') : precoCos(c)}</div></div>
+      ${eq ? '<span class="eq">USANDO</span>' : tem ? '<span class="eq" style="color:#7dff8e">USAR</span>' : c.preco ? `<span class="eq" style="color:#ffb0e0">${MOEDA.icone}${c.preco}</span>` : '<span class="eq" style="color:#888">🔒</span>'}</div>`;
+  }).join('');
+  $('cosLista').querySelectorAll('[data-cos]').forEach(el => el.addEventListener('click', () => {
+    const id = el.dataset.cos;
+    som.clique();
+    if (!id) { save.visual[cosSlot] = null; cosPrevia = null; gravar(); enviarPerfilDepois(); return renderVisual(); }
+    const c = COS_POR_ID[id];
+    if (temCos(c)) { save.visual[cosSlot] = id; cosPrevia = null; gravar(); enviarPerfilDepois(); return renderVisual(); }
+    cosPrevia = c; renderVisual();
+  }));
+  // detalhes do item em prévia (ou do equipado)
+  const foco = cosPrevia || COS_POR_ID[v[cosSlot]];
+  if (!foco) { $('cosInfo').innerHTML = '<p class="sub">Escolha um item na lista para ver no personagem.</p>'; return; }
+  const rar = RARIDADE_COS[foco.rar], tem = temCos(foco);
+  $('cosInfo').innerHTML = `<span class="tag" style="background:${rar.cor}">${rar.nome}</span>
+    <h2 style="color:${rar.cor}">${foco.nome}</h2><p class="sub">${foco.desc}</p>
+    <p style="margin-top:6px">${tem ? '✔ Você tem este item.' : precoCos(foco)}</p>
+    ${!tem && foco.preco ? `<button class="btn verde" id="btnComprarCos">Comprar por ${MOEDA.icone} ${foco.preco}</button>` : ''}
+    ${cosPrevia && !tem ? '<p class="sub">Você está vendo uma prévia.</p>' : ''}`;
+  const bc = $('btnComprarCos');
+  if (bc) bc.addEventListener('click', async () => {
+    if (!online.disponivel) return aviso(`Abra o jogo pelo site do Conselho para comprar com ${MOEDA.nome}`);
+    if (!online.logado) { location.href = online.entrarUrl; return; }
+    if (online.cerebros < foco.preco) { aviso(`Faltam ${foco.preco - online.cerebros} ${MOEDA.nome}`); setTimeout(() => { if (confirm(`Comprar ${MOEDA.nome} agora?`)) location.href = online.comprarUrl; }, 300); return; }
+    if (!confirm(`Comprar ${foco.nome} por ${foco.preco} ${MOEDA.nome}?`)) return;
+    bc.disabled = true;
+    const res = await comprarCosmetico(foco.id);
+    if (res && res.ok) { save.visual[foco.slot] = foco.id; cosPrevia = null; som.raro(); aviso(`${foco.nome} é seu!`, true); gravar(); enviarPerfilDepois(); }
+    else aviso(res && res.erro ? res.erro : 'Não deu para comprar agora. Tente de novo.');
+    renderVisual();
+  });
+}
+
+// ---------------- RANKING ----------------
+let rankCache = null, rankT = 0;
+async function renderRanking() {
+  const pod = poderDe(save);
+  $('rankTopo').innerHTML = `<div class="rankEu"><div><small>SEU PODER</small><b>⚡ ${pod.toLocaleString('pt-BR')}</b></div>
+    <div class="sub">Poder = nível + suas 2 melhores armas (raridade e maestria) + extrações, chefes, abates, recorde na Sobrevivência e conquistas.
+    No ranking vale o que o servidor conferiu nas suas raids.</div></div>`;
+  if (!online.disponivel) { $('rankLista').innerHTML = '<p class="sub">O ranking global aparece quando você joga pelo site do Conselho (com login).</p>'; return; }
+  if (!rankCache || performance.now() - rankT > 30000) {
+    $('rankLista').innerHTML = '<p class="sub">Carregando ranking...</p>';
+    const r = await buscarRanking();
+    rankT = performance.now();
+    rankCache = r && Array.isArray(r.itens) ? r : { itens: [] };
+  }
+  if (aba !== 'ranking') return;
+  const it = rankCache.itens;
+  const eu = rankCache.eu;
+  $('rankLista').innerHTML = (eu && eu.pos ? `<p class="sub">Você está em <b>${eu.pos}º</b> com <b>⚡ ${Number(eu.poder).toLocaleString('pt-BR')}</b>.</p>` : online.logado ? '<p class="sub">Termine uma raid para entrar no ranking.</p>' : `<p class="sub"><a href="${esc(online.entrarUrl)}">Entre</a> para aparecer no ranking.</p>`) +
+    (it.length ? `<ol class="rank">${it.map(x => `<li class="${online.username && x.username === online.username ? 'eu' : ''}">
+      <span class="pos">${x.pos <= 3 ? ['🥇', '🥈', '🥉'][x.pos - 1] : x.pos}</span>
+      <span class="quem"><b>@${esc(x.username)}</b><small>Nível ${Number(x.nivel) || 1} · ${Number(x.extracoes) || 0} extrações · ${Number(x.chefes) || 0} chefes · melhor onda ${Number(x.melhorOnda) || 0}</small></span>
+      <span class="pod">⚡ ${Number(x.poder).toLocaleString('pt-BR')}</span></li>`).join('')}</ol>` : '<p class="sub">Ninguém no ranking ainda. Seja o primeiro!</p>');
+}
+let tPerfil = 0;
+function enviarPerfilDepois() {
+  clearTimeout(tPerfil);
+  tPerfil = setTimeout(() => enviarPerfil(resumoPerfil(save)), 1500);
 }
 
 // ---------------- PERÍCIAS ----------------
@@ -665,24 +854,30 @@ function renderBestiario() {
   $('bestChefes').innerHTML = lista.filter(([, d]) => d.boss).map(carta).join('');
 }
 
+let raidToken = null;
 $('btnIniciar').addEventListener('click', () => {
   iniciarAudio();
   let prim = armaPorUid(save, save.equip.primaria), sec = armaPorUid(save, save.equip.secundaria);
+  if (zonaSel < 0) zonaSel = zonaRecomendada();
   let zona = ZONAS[zonaSel], modoRaid = modo, modsRaid = [...modsSel], loadout;
   raidDiaria = null;
   if (modo === 'diario') {
     const d = desafioDiario();
     raidDiaria = d; zona = ZONAS[d.zonaIdx]; modoRaid = 'raid'; modsRaid = d.mods;
-    loadout = { armas: d.armas.map(a => novaArma(a.tipo, a.tier)), armadura: 60, granadas: 2, kits: 2, torretas: 1, molotovs: 1, minas: 1, iscas: 1, pericias: save.pericias };
+    loadout = { armas: d.armas.map(a => novaArma(a.tipo, a.tier)), armadura: 60, granadas: 2, kits: 2, torretas: 1, molotovs: 1, minas: 1, iscas: 1, crios: 1, drones: 0, pericias: save.pericias };
   } else {
     if (!prim && !sec) return aviso('Equipe pelo menos uma arma!');
     const col = COLETES.find(c => c.id === save.colete);
-    loadout = { armas: [prim, sec], armadura: col.armadura, granadas: save.granadas, kits: save.kits, torretas: save.torretas || 0, molotovs: save.molotovs || 0, minas: save.minas || 0, iscas: save.iscas || 0, pericias: save.pericias };
+    loadout = { armas: [prim, sec], armadura: col.armadura, granadas: save.granadas, kits: save.kits, torretas: save.torretas || 0, pericias: save.pericias };
+    for (const g of GADGETS) loadout[g] = save[g] || 0;
     // consumíveis vão para a raid
-    save.granadas = 0; save.kits = 0; save.torretas = 0; save.molotovs = 0; save.minas = 0; save.iscas = 0;
+    save.granadas = 0; save.kits = 0; save.torretas = 0;
+    for (const g of GADGETS) save[g] = 0;
   }
   save.stats.raids++;
   gravar();
+  raidToken = null;
+  comecarRaid({ zona: zona.id, modo: raidDiaria ? 'diario' : modoRaid }).then(t => { raidToken = t; });
   $('lobby').style.display = 'none';
   $('raid').classList.add('on');
   if (mobile && document.documentElement.requestFullscreen && !document.fullscreenElement) {
@@ -694,21 +889,22 @@ $('btnIniciar').addEventListener('click', () => {
 function fimRaid(r) {
   raidAtual = null;
   const diaria = raidDiaria; raidDiaria = null;
+  const antes = { nivel: save.nivel, xp: save.xp, grana: save.grana, inv: save.inv.length };
   let txtDiario = '';
   if (!diaria) {
     save.granadas = Math.min(CONSUMIVEIS.granadas.max, r.granadas);
     save.kits = Math.min(CONSUMIVEIS.kits.max, r.kits);
     save.torretas = Math.min(CONSUMIVEIS.torretas.max, r.torretas);
-    for (const g of ['molotovs', 'minas', 'iscas']) save[g] = Math.min(CONSUMIVEIS[g].max, r[g] || 0);
+    for (const g of GADGETS) save[g] = Math.min(CONSUMIVEIS[g].max, r[g] || 0);
   } else {
     const pts = pontosDiario(r);
-    const antes = save.diario && save.diario.data === diaria.data ? save.diario : { data: diaria.data, melhor: 0, premio: false };
-    const recorde = pts > antes.melhor;
+    const ant = save.diario && save.diario.data === diaria.data ? save.diario : { data: diaria.data, melhor: 0, premio: false };
+    const recorde = pts > ant.melhor;
     let premio = '';
-    if (r.extraido && !antes.premio) { antes.premio = true; save.grana += 1500; const lista = MODS.filter(m => m.tier >= 2); const m = lista[Math.floor(Math.random() * lista.length)]; save.mods[m.id] = (save.mods[m.id] || 0) + 1; premio = ` · Prêmio do dia: <b style="color:#7dff8e">+$1.500 e ${m.nome}</b>`; }
-    antes.melhor = Math.max(antes.melhor, pts);
-    save.diario = antes;
-    txtDiario = `<b style="color:#ffd86a">Desafio diário: ${pts} pontos${recorde ? ' — NOVO RECORDE DO DIA!' : ` (recorde: ${antes.melhor})`}</b>${premio}<br>`;
+    if (r.extraido && !ant.premio) { ant.premio = true; save.grana += 1500; const lista = MODS.filter(m => m.tier >= 2); const m = lista[Math.floor(Math.random() * lista.length)]; save.mods[m.id] = (save.mods[m.id] || 0) + 1; premio = ` · Prêmio do dia: <b style="color:#7dff8e">+$1.500 e ${m.nome}</b>`; }
+    ant.melhor = Math.max(ant.melhor, pts);
+    save.diario = ant;
+    txtDiario = `<b style="color:#ffd86a">Desafio diário: ${pts} pontos${recorde ? ' — NOVO RECORDE DO DIA!' : ` (recorde: ${ant.melhor})`}</b>${premio}<br>`;
   }
   save.grana += r.ganho;
   if (r.objetivo && r.objetivo.completo && r.extraido) save.stats.cofres = (save.stats.cofres || 0) + 1;
@@ -734,10 +930,10 @@ function fimRaid(r) {
   for (const k of r.kills || []) {
     const w = armaPorUid(save, k.uid);
     if (!w || !k.kills) continue;
-    const antes = maestria(w).nivel;
+    const nAntes = maestria(w).nivel;
     w.kills = (w.kills || 0) + k.kills;
     const depois = maestria(w).nivel;
-    if (depois > antes) subidas.push({ nome: w.nome, nivel: depois, slot: SLOTS_MOD.find(s => s.nivel > antes && s.nivel <= depois) });
+    if (depois > nAntes) subidas.push({ nome: w.nome, nivel: depois, slot: SLOTS_MOD.find(s => s.nivel > nAntes && s.nivel <= depois) });
   }
   for (const id of r.acessorios || []) save.mods[id] = (save.mods[id] || 0) + 1;
   let vendidas = 0;
@@ -749,26 +945,142 @@ function fimRaid(r) {
   gravar();
   $('raid').classList.remove('on');
   $('lobby').style.display = '';
-  $('resTitulo').textContent = r.extraido ? 'EXTRAÍDO!' : 'VOCÊ MORREU';
-  $('resTitulo').style.color = r.extraido ? '#40ff80' : '#ff4040';
-  $('resInfo').innerHTML = `Onda alcançada: <b>${r.modo === 'sobrevivencia' ? r.onda : Math.min(r.onda, r.ondas) + '/' + r.ondas}</b> · Zumbis abatidos: <b>${r.abates}</b> · Headshots: <b>${r.placar.headshots}</b><br>
-    XP: <b style="color:#b080ff">+${xpGanho}</b>${subiu ? ` · <b style="color:#ffd020">SUBIU PARA O NÍVEL ${save.nivel}! (+${subiu} ponto${subiu > 1 ? 's' : ''} de perícia)</b>` : ''}<br>
-    ${r.placar.chefes.length ? `Chefes derrotados: <b style="color:#ff7090">${r.placar.chefes.map(c => ZUMBIS[c].nome).join(', ')}</b><br>` : ''}
+  const info = `${r.placar.chefes.length ? `Chefes derrotados: <b style="color:#ff7090">${r.placar.chefes.map(c => ZUMBIS[c].nome).join(', ')}</b><br>` : ''}
     ${zonaNova ? `<b style="color:#40ff80">🔓 NOVA ZONA LIBERADA: ${zonaNova.nome}!</b><br>` : ''}
+    ${subiu ? `<b style="color:#ffd020">⬆ SUBIU PARA O NÍVEL ${save.nivel}! (+${subiu} ponto${subiu > 1 ? 's' : ''} de perícia)</b><br>` : ''}
     ${prontas ? `<b style="color:#7dff8e">✔ ${prontas} missão(ões) pronta(s) para resgatar!</b><br>` : ''}
-    ${conqNovas.map(c => `<b style="color:#ffd86a">🏆 Conquista: ${c.nome} (+${fmt(c.grana)}, +${c.xp} XP)</b><br>`).join('')}${txtDiario}${(r.cartas || []).length ? `Melhorias usadas: <b>${r.cartas.map(id => CARTAS.find(c => c.id === id).nome).join(', ')}</b><br>` : ''}
+    ${conqNovas.map(c => `<b style="color:#ffd86a">🏆 Conquista: ${c.nome} (+${fmt(c.grana)}, +${c.xp} XP)</b><br>`).join('')}${txtDiario}
+    ${(r.raros || []).length ? `Eventos raros: <b>${r.raros.length}</b><br>` : ''}
+    ${(r.cartas || []).length ? `Melhorias usadas: <b>${r.cartas.map(id => CARTAS.find(c => c.id === id).nome).join(', ')}</b><br>` : ''}
     ${r.objetivo && r.objetivo.total ? `Objetivo (${r.objetivo.nome}): <b style="color:${r.objetivo.completo ? '#7dff8e' : '#ffd86a'}">${r.objetivo.feitos}/${r.objetivo.total}${r.objetivo.completo ? ' · cofre liberado!' : ''}</b><br>` : ''}
     ${subidas.map(x => `<b style="color:#ffd86a">⬆ ${x.nome} subiu para Maestria ${x.nivel}${x.slot ? ` — slot de ${x.slot.nome} liberado!` : ''}</b><br>`).join('')}
-    ${(r.acessorios || []).length ? `Acessórios recuperados: <b>${r.acessorios.map(id => MOD_POR_ID[id].nome).join(', ')}</b><br>` : (r.modsPerdidos || []).length ? `<span style="color:#ff8080">${r.modsPerdidos.length} acessório(s) perdido(s).</span><br>` : ''}
-    Grana: <b style="color:#7dff8e">+${fmt(r.ganho)}</b>${r.bonus ? ` (inclui bônus de extração ${fmt(r.bonus)})` : ' (morto: só 30% da grana foi salva)'}<br>
-    ${r.extraido ? (r.armas.length ? `Armas recuperadas: <b>${r.armas.length}</b>${vendidas ? ` (${vendidas} vendidas, arsenal cheio)` : ''}` : 'Nenhuma arma encontrada.')
-      : (r.perdidas.length ? `<span style="color:#ff8080">${r.perdidas.length} arma(s) da mochila foram perdidas.</span>` : '')}`;
-  $('resArmas').innerHTML = (r.extraido ? r.armas : r.perdidas).map(a => cartaArma(a)).join('');
-  if (!r.extraido) $('resArmas').style.opacity = 0.4; else $('resArmas').style.opacity = 1;
-  $('resultado').classList.add('on');
-  if (r.extraido && r.armas.some(a => a.tier >= 3)) som.raro();
+    ${(r.acessorios || []).length ? `Acessórios: <b>${r.acessorios.map(id => MOD_POR_ID[id].nome).join(', ')}</b><br>` : (r.modsPerdidos || []).length ? `<span style="color:#ff8080">${r.modsPerdidos.length} acessório(s) perdido(s).</span><br>` : ''}
+    ${vendidas ? `${vendidas} arma(s) vendida(s): arsenal cheio.<br>` : ''}
+    ${!r.extraido && r.perdidas.length ? `<span style="color:#ff8080">${r.perdidas.length} arma(s) da mochila foram perdidas.</span>` : ''}`;
+  mostrarFim({
+    r, antes, xpGanho, info,
+    resumo: `Onda <b>${r.modo === 'sobrevivencia' ? r.onda : Math.min(r.onda, r.ondas) + '/' + r.ondas}</b> · <b>${r.abates}</b> abates · <b>${r.placar.headshots}</b> headshots${r.bonus ? ` · bônus de extração ${fmt(r.bonus)}` : r.extraido ? '' : ' · morto: só 30% da grana salva'}`,
+  });
+  // servidor: confere a raid, atualiza o ranking e sorteia relíquias dos chefes
+  const resumoServidor = {
+    extraido: !!r.extraido, modo: diaria ? 'diario' : r.modo, zona: r.zonaId, onda: r.onda, abates: r.abates, headshots: r.placar.headshots,
+    chefes: r.placar.chefes, tempo: r.tempo || 0, perfil: resumoPerfil(save),
+  };
+  const enviar = tentativas => {
+    if (!online.logado) return;
+    if (!raidToken && tentativas > 0) return setTimeout(() => enviar(tentativas - 1), 800);
+    terminarRaid(raidToken, resumoServidor).then(res => {
+      raidToken = null;
+      if (!res) return;
+      rankCache = null;
+      if (Array.isArray(res.reliquias) && res.reliquias.length) mostrarReliquias(res.reliquias);
+      if (res.poder != null) fimPoder(res);
+      gravar();
+    });
+  };
+  enviar(6);
 }
-$('resOk').addEventListener('click', () => { $('resultado').classList.remove('on'); trocarAba('equip'); });
+
+// ---------------- tela de fim de raid ----------------
+let palcoFim = null, fimAnim = null;
+function mostrarFim({ r, antes, xpGanho, info, resumo }) {
+  const el = $('resultado');
+  el.className = 'on' + (r.extraido ? ' vivo' : ' morto');
+  $('resTitulo').textContent = r.extraido ? 'EXTRAÍDO!' : 'VOCÊ MORREU';
+  $('resResumo').innerHTML = resumo;
+  $('resInfo').innerHTML = info;
+  $('resOk').textContent = 'Pular ▸';
+  const ganhas = r.extraido ? r.armas : r.perdidas;
+  $('resArmas').innerHTML = ganhas.map(a => cartaArma(a)).join('') || `<p class="sub">${r.extraido ? 'Nenhuma arma encontrada desta vez.' : 'Nada para perder.'}</p>`;
+  $('resArmas').querySelectorAll('.carta').forEach(c => { c.classList.add('fimCarta'); if (!r.extraido) c.classList.add('perdida'); });
+  $('fimInvTxt').textContent = `${antes.inv} / ${MAX_INV}`;
+  // palco 3D
+  if (!palcoFim) palcoFim = criarPalco($('fimCena'), { fundo: 0x120c0c });
+  palcoFim.girar = false;
+  palcoFim.setVisual(visualAtual(), armaDoBoneco());
+  palcoFim.piv.rotation.set(0, -0.35, 0);
+  const b = palcoFim.boneco;
+  b.rotation.x = r.extraido ? 0 : -Math.PI / 2 + 0.15; b.position.y = r.extraido ? 0 : 0.18; b.position.z = r.extraido ? 0 : 0.6;
+  // armas achadas no chão em volta do personagem
+  palcoFim.extra.clear();
+  const modelos = [];
+  ganhas.slice(0, 8).forEach((a, i) => {
+    const m = criarArma(a); m.scale.setScalar(1.6);
+    const ang = -0.9 + i * (1.8 / Math.max(1, Math.min(8, ganhas.length) - 1 || 1));
+    const g = new THREE.Group(); g.add(m); m.rotation.set(0, Math.PI / 2, Math.PI / 2);
+    g.position.set(Math.sin(ang) * 1.05, 0.08, Math.cos(ang) * 1.05 - 0.2);
+    const luz = new THREE.PointLight(TIERS[a.tier].cor, 2 + a.tier, 1.6, 1.5); luz.position.y = 0.4; g.add(luz);
+    palcoFim.extra.add(g); modelos.push(g);
+  });
+  // números
+  const prox = n => xpProximo(n);
+  const xpIni = antes.xp / prox(antes.nivel);
+  let nivelMostrado = antes.nivel;
+  $('fimNivel').textContent = antes.nivel;
+  $('fimXp').style.width = (xpIni * 100) + '%';
+  $('fimXpTxt').textContent = `+${xpGanho} XP`;
+  $('fimSaldo').textContent = fmt(antes.grana);
+  $('fimGanho').innerHTML = r.ganho ? `<span class="mais">+${fmt(r.ganho)}</span>` : '';
+  const T_XP = 1.5, D_XP = 1.6, T_SALDO = 2.3, D_SALDO = 1.4, T_ARMAS = 3.1, PASSO = 0.38;
+  const fimTotal = T_ARMAS + ganhas.length * PASSO + 0.4;
+  // progresso total em "níveis": do ponto de partida até o fim
+  const alvoNiveis = (save.nivel - antes.nivel) + save.xp / prox(save.nivel);
+  const cartas = [...$('resArmas').querySelectorAll('.fimCarta')];
+  const t0 = performance.now();
+  let pulou = false;
+  cancelAnimationFrame(fimAnim);
+  const passo = agora => {
+    const t = pulou ? 99 : (agora - t0) / 1000;
+    // câmera: começa no rosto e sobe abrindo o plano
+    const k = Math.min(1, t / 3.2), e = 1 - Math.pow(1 - k, 3);
+    palcoFim.quadro(t, cam => {
+      const cx = 0.15 + e * 2.1, cy = 1.55 + e * 2.3, cz = 1.35 + e * 3.9;
+      cam.position.set(cx, cy, cz); cam.lookAt(0.35 * e, 1.45 - e * 0.55, 0);
+    });
+    if (t > 0.9) el.classList.add('painelOn');
+    // XP enchendo (passando de nível se precisar)
+    const kx = Math.min(1, Math.max(0, (t - T_XP) / D_XP)), ex = kx * (2 - kx);
+    const pos = xpIni + (alvoNiveis - xpIni) * ex;
+    const nv = antes.nivel + Math.floor(pos);
+    if (nv !== nivelMostrado) { nivelMostrado = nv; $('fimNivel').textContent = nv; $('fimNivel').classList.remove('pop'); void $('fimNivel').offsetWidth; $('fimNivel').classList.add('pop'); if (!pulou) som.raro(); }
+    $('fimXp').style.width = (Math.min(0.999, pos - Math.floor(pos)) * 100) + '%';
+    // saldo somando
+    const ks = Math.min(1, Math.max(0, (t - T_SALDO) / D_SALDO));
+    $('fimSaldo').textContent = fmt(antes.grana + r.ganho * ks * (2 - ks));
+    if (ks > 0 && ks < 1 && Math.random() < 0.3 && !pulou) som.tick();
+    // armas indo para o inventário
+    cartas.forEach((c, i) => {
+      const ti = T_ARMAS + i * PASSO;
+      if (t >= ti && !c.classList.contains('dentro')) {
+        c.classList.add('dentro');
+        if (modelos[i]) modelos[i].visible = false;
+        if (r.extraido) { $('fimInvTxt').textContent = `${Math.min(MAX_INV, antes.inv + i + 1)} / ${MAX_INV}`; if (!pulou) (ganhas[i].tier >= 3 ? som.raro : som.pegar)(); }
+      }
+    });
+    modelos.forEach((m, i) => { if (m.visible) { m.position.y = 0.08 + Math.max(0, Math.sin(t * 2 + i)) * 0.06; m.rotation.y = t * 0.6 + i; } });
+    if (t >= fimTotal) { $('resOk').textContent = 'Voltar à base'; el.classList.add('pronto'); }
+    if (el.classList.contains('on')) fimAnim = requestAnimationFrame(passo);
+  };
+  fimAnim = requestAnimationFrame(passo);
+  $('resOk').onclick = () => {
+    if (!el.classList.contains('pronto')) { pulou = true; return; }
+    cancelAnimationFrame(fimAnim);
+    el.className = '';
+    tocarMusica('lobby');
+    trocarAba('raid');
+  };
+  if (r.extraido && r.armas.some(a => a.tier >= 3)) setTimeout(() => som.raro(), 3200);
+}
+function mostrarReliquias(lista) {
+  const nomes = lista.map(id => COS_POR_ID[id]).filter(Boolean);
+  if (!nomes.length) return;
+  som.raro(); setTimeout(() => som.raro(), 400);
+  $('resInfo').insertAdjacentHTML('afterbegin', nomes.map(c => `<div class="reliquiaAviso">✦ RELÍQUIA! <b>${c.nome}</b> caiu do chefe e já está na aba Visual ✦</div>`).join(''));
+  aviso(`RELÍQUIA: ${nomes.map(c => c.nome).join(', ')}!`, true);
+}
+function fimPoder(res) {
+  $('resInfo').insertAdjacentHTML('beforeend', `<div class="fimPoder">⚡ Poder no ranking: <b>${Number(res.poder).toLocaleString('pt-BR')}</b>${res.pos ? ` · <b>${res.pos}º</b> lugar` : ''}</div>`);
+}
 
 // pausa
 $('btnContinuar').addEventListener('click', () => raidAtual && raidAtual.continuar());
@@ -843,6 +1155,16 @@ document.addEventListener('pointerdown', () => iniciarAudio(), { once: true });
     br.appendChild(e);
   }
 })();
+// conta do Conselho: ranking, Cérebros e cosméticos
+$('carteiraCerebros').addEventListener('click', () => {
+  som.clique();
+  if (!online.disponivel) return;
+  location.href = online.logado ? online.comprarUrl : online.entrarUrl;
+});
+conectar().then(() => {
+  gravar(); render();
+  if (online.logado) enviarPerfil(resumoPerfil(save));   // entra no ranking assim que abre o jogo
+});
 $('carregando').classList.add('saindo');
 setTimeout(() => $('carregando').remove(), 600);
 render();

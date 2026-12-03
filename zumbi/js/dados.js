@@ -155,12 +155,16 @@ export const CONSUMIVEIS = {
   molotovs: { nome: 'Coquetel Molotov', preco: 250, max: 4, icone: '🔥', desc: 'Quebra no chão e deixa uma poça de fogo que queima a horda por 7 s. (tecla X)' },
   minas: { nome: 'Mina Terrestre', preco: 300, max: 4, icone: '✷', desc: 'Fica no chão e explode quando um zumbi pisa. Até 3 armadas. (tecla Z)' },
   iscas: { nome: 'Isca Sonora', preco: 200, max: 3, icone: '📢', desc: 'Apita por 10 s atraindo a horda e depois explode. (tecla B)' },
+  crios: { nome: 'Granada Criogênica', preco: 350, max: 3, icone: '❄', desc: 'Congela os zumbis em volta por 4 s (chefes só ficam lentos). Tiro em zumbi congelado dá +50% de dano. (tecla N)' },
+  drones: { nome: 'Drone de Combate', preco: 900, max: 1, icone: '🛸', desc: 'Voa do seu lado por 25 s atirando no zumbi mais perto (inclusive nos voadores). (tecla J)' },
 };
+// ordem do botão de gadget (celular) e da tecla de troca
+export const GADGETS = ['molotovs', 'minas', 'iscas', 'crios', 'drones'];
 
 export const CAIXAS = [
-  { id: 'sup', nome: 'Caixa de Suprimentos', preco: 300,  pesos: [55, 28, 12, 4, 0.9, 0.1] },
-  { id: 'mil', nome: 'Caixa Militar',        preco: 1200, pesos: [0, 45, 32, 16, 6, 1] },
-  { id: 'bio', nome: 'Caixa Biológica',      preco: 4000, pesos: [0, 0, 40, 35, 20, 5] },
+  { id: 'sup', nome: 'Caixa de Suprimentos', preco: 300,  pesos: [60, 28, 10, 1.8, 0.18, 0.02] },
+  { id: 'mil', nome: 'Caixa Militar',        preco: 1200, pesos: [0, 52, 33, 12, 2.6, 0.4] },
+  { id: 'bio', nome: 'Caixa Biológica',      preco: 4000, pesos: [0, 0, 52, 35, 11, 2] },
 ];
 
 // pool: tipo -> [onda mínima, peso inicial, peso extra por onda]
@@ -169,32 +173,32 @@ export const ZONAS = [
     descricao: 'Bairro residencial: casas com quintal, cercas, árvores, escola e um abrigo antiaéreo trancado. Bom para começar.',
     eventos: ['horda', 'apagao'], objetivo: { tipo: 'gerador', nome: 'Geradores', qtd: 2, cofre: 'Abrigo Antiaéreo' },
     neblina: 0x1b2530, chao: '#3a3f44', ceu: 0x0b1018, luz: 0x8fa8ff,
-    loot: [60, 28, 9, 2.5, 0.45, 0.05], chefes: ['acougueiro'],
-    pool: { errante: [1, 1, 0], corredor: [2, 0.3, 0.05], rastejante: [2, 0.2, 0.03], cuspidor: [3, 0.2, 0], inchado: [3, 0.15, 0], blindado: [4, 0.1, 0.03], bruto: [4, 0.07, 0.01], escalador: [3, 0.1, 0.02] } },
+    loot: [66, 26, 6.5, 1.3, 0.18, 0.02], chefes: ['acougueiro'],
+    pool: { errante: [1, 1, 0], corredor: [2, 0.3, 0.05], rastejante: [2, 0.2, 0.03], cuspidor: [3, 0.2, 0], inchado: [3, 0.15, 0], blindado: [4, 0.1, 0.03], bruto: [4, 0.07, 0.01], escalador: [3, 0.1, 0.02], voador: [4, 0.06, 0.015] } },
   { id: 'centro', nivelRec: 3, nome: 'Centro em Chamas', dif: 1.6, ondas: 7, recompensa: 1.8, tam: 64,
     descricao: 'Arranha-céus, avenida engarrafada, posto de gasolina, viaduto e metrô. Carros pegando fogo, escudeiros e gritadores.',
     eventos: ['horda', 'bombardeio'], objetivo: { tipo: 'valvula', nome: 'Válvulas de gás', qtd: 3, cofre: 'Cofre do Banco' },
     neblina: 0x2a1812, chao: '#34302d', ceu: 0x170a06, luz: 0xffa070,
-    loot: [35, 35, 18, 8, 3.5, 0.5], chefes: ['chefe'],
-    pool: { errante: [1, 1, 0], corredor: [1, 0.4, 0.05], rastejante: [2, 0.2, 0.02], cuspidor: [2, 0.2, 0], inchado: [3, 0.18, 0], escudeiro: [3, 0.15, 0.02], blindado: [3, 0.12, 0.03], gritador: [4, 0.08, 0.01], toxico: [5, 0.1, 0.02], bruto: [4, 0.08, 0.01], escalador: [3, 0.15, 0.02], agarrador: [4, 0.08, 0.01] } },
+    loot: [42, 36, 15, 5, 1.2, 0.12], chefes: ['chefe'],
+    pool: { errante: [1, 1, 0], corredor: [1, 0.4, 0.05], rastejante: [2, 0.2, 0.02], cuspidor: [2, 0.2, 0], inchado: [3, 0.18, 0], escudeiro: [3, 0.15, 0.02], blindado: [3, 0.12, 0.03], gritador: [4, 0.08, 0.01], toxico: [5, 0.1, 0.02], bruto: [4, 0.08, 0.01], escalador: [3, 0.15, 0.02], agarrador: [4, 0.08, 0.01], voador: [3, 0.1, 0.02] } },
   { id: 'lab', nivelRec: 6, nome: 'Laboratório X-13', dif: 2.4, ondas: 10, recompensa: 3.0, tam: 60,
     descricao: 'Complexo fechado: corredores, salas de contenção, geradores e portas de segurança. Espectros invisíveis e dois chefes no final.',
     eventos: ['apagao', 'esporos'], objetivo: { tipo: 'terminal', nome: 'Terminais de acesso', qtd: 3, cofre: 'Sala de Armas X-13' },
     neblina: 0x0d2216, chao: '#2c3530', ceu: 0x03100a, luz: 0x70ffa0,
-    loot: [10, 30, 30, 18, 9, 3], chefes: ['chefe', 'acougueiro'],
-    pool: { errante: [1, 0.8, 0], corredor: [1, 0.4, 0.04], espectro: [2, 0.15, 0.03], toxico: [3, 0.15, 0.02], cuspidor: [2, 0.2, 0], inchado: [2, 0.15, 0], gritador: [3, 0.1, 0.01], escudeiro: [4, 0.12, 0.02], blindado: [3, 0.15, 0.03], bruto: [3, 0.1, 0.01], rastejante: [2, 0.2, 0.02], agarrador: [3, 0.1, 0.02], ninhada: [5, 0.06, 0.01] } },
+    loot: [16, 38, 30, 12, 3.2, 0.5], chefes: ['chefe', 'acougueiro'],
+    pool: { errante: [1, 0.8, 0], corredor: [1, 0.4, 0.04], espectro: [2, 0.15, 0.03], toxico: [3, 0.15, 0.02], cuspidor: [2, 0.2, 0], inchado: [2, 0.15, 0], gritador: [3, 0.1, 0.01], escudeiro: [4, 0.12, 0.02], blindado: [3, 0.15, 0.03], bruto: [3, 0.1, 0.01], rastejante: [2, 0.2, 0.02], agarrador: [3, 0.1, 0.02], ninhada: [5, 0.06, 0.01], voador: [4, 0.07, 0.015] } },
   { id: 'base', nivelRec: 10, nome: 'Base Militar Caída', dif: 3.2, ondas: 10, recompensa: 4.5, requer: 'lab', tam: 76,
     descricao: 'Fortaleza murada com torres de vigia, hangares, tanques, pista de pouso e paiol. O Colosso Blindado guarda a base.',
     eventos: ['bombardeio', 'horda'], objetivo: { tipo: 'radio', nome: 'Rádios de comando', qtd: 2, cofre: 'Paiol de Armas' },
     neblina: 0x1c1f14, chao: '#3a3a2c', ceu: 0x0a0c06, luz: 0xd8e090,
-    loot: [0, 22, 34, 25, 14, 5], chefes: ['colosso'],
-    pool: { errante: [1, 0.5, 0], blindado: [1, 0.5, 0.05], escudeiro: [1, 0.35, 0.04], corredor: [1, 0.3, 0.03], gritador: [2, 0.1, 0.01], bruto: [2, 0.15, 0.02], inchado: [2, 0.15, 0], toxico: [4, 0.1, 0.02], espectro: [5, 0.1, 0.02], escalador: [2, 0.2, 0.03], agarrador: [3, 0.1, 0.02] } },
+    loot: [0, 32, 38, 21, 7, 1.2], chefes: ['colosso'],
+    pool: { errante: [1, 0.5, 0], blindado: [1, 0.5, 0.05], escudeiro: [1, 0.35, 0.04], corredor: [1, 0.3, 0.03], gritador: [2, 0.1, 0.01], bruto: [2, 0.15, 0.02], inchado: [2, 0.15, 0], toxico: [4, 0.1, 0.02], espectro: [5, 0.1, 0.02], escalador: [2, 0.2, 0.03], agarrador: [3, 0.1, 0.02], voador: [2, 0.16, 0.03] } },
   { id: 'ninho', nivelRec: 14, nome: 'Ninho da Rainha', dif: 4.2, ondas: 12, recompensa: 6.5, requer: 'base', tam: 66,
     descricao: 'Caverna viva de carne e ovos pulsantes, piscinas de ácido e túneis. Gás tóxico, espectros e a Rainha Infectada.',
     eventos: ['esporos', 'horda'], objetivo: { tipo: 'casulo', nome: 'Casulos', qtd: 4, cofre: 'Câmara Real' },
     neblina: 0x2e1236, chao: '#2e2430', ceu: 0x0c0310, luz: 0xd080ff,
-    loot: [0, 10, 30, 32, 20, 8], chefes: ['rainha'],
-    pool: { errante: [1, 0.4, 0], rastejante: [1, 0.5, 0.04], espectro: [1, 0.3, 0.04], toxico: [1, 0.3, 0.03], cuspidor: [1, 0.3, 0.02], inchado: [1, 0.25, 0.01], gritador: [2, 0.12, 0.01], blindado: [2, 0.25, 0.03], escudeiro: [3, 0.2, 0.02], bruto: [3, 0.15, 0.02], ninhada: [1, 0.15, 0.02], escalador: [2, 0.2, 0.02], agarrador: [3, 0.1, 0.02] } },
+    loot: [0, 20, 38, 30, 10, 2], chefes: ['rainha'],
+    pool: { errante: [1, 0.4, 0], rastejante: [1, 0.5, 0.04], espectro: [1, 0.3, 0.04], toxico: [1, 0.3, 0.03], cuspidor: [1, 0.3, 0.02], inchado: [1, 0.25, 0.01], gritador: [2, 0.12, 0.01], blindado: [2, 0.25, 0.03], escudeiro: [3, 0.2, 0.02], bruto: [3, 0.15, 0.02], ninhada: [1, 0.15, 0.02], escalador: [2, 0.2, 0.02], agarrador: [3, 0.1, 0.02], voador: [1, 0.2, 0.03] } },
 ];
 
 // Eventos aleatórios que mudam uma onda (mais recompensa)
@@ -203,6 +207,18 @@ export const EVENTOS = {
   apagao:     { nome: 'APAGÃO', cor: '#8aa0ff', bonus: 0.30, desc: 'As luzes caem. Espectros caçam no escuro.' },
   esporos:    { nome: 'CHUVA DE ESPOROS', cor: '#9cff3a', bonus: 0.30, desc: 'Nuvens tóxicas se espalham pelo mapa.' },
   bombardeio: { nome: 'BOMBARDEIO', cor: '#ffb030', bonus: 0.35, desc: 'Artilharia cai no mapa. Corra dos círculos vermelhos!' },
+};
+
+// Eventos RAROS: podem acontecer em qualquer onda (chance pequena). Uns ajudam, outros atrapalham.
+export const EVENTOS_RAROS = {
+  chuvaGrana:   { nome: 'CHUVA DE DINHEIRO', bom: true,  cor: '#7dff8e', dur: 14, peso: 3, desc: 'Um carro-forte explodiu! Cédulas caem do céu: pegue tudo antes que acabe.' },
+  helicoptero:  { nome: 'APOIO AÉREO', bom: true,  cor: '#60c0ff', dur: 16, peso: 3, desc: 'Um helicóptero aliado passou metralhando a horda. Aproveite!' },
+  adrenalina:   { nome: 'ADRENALINA', bom: true,  cor: '#ffd040', dur: 15, peso: 3, desc: 'Seu coração dispara: +35% de velocidade e munição infinita por 15 s.' },
+  mercador:     { nome: 'MERCADOR MISTERIOSO', bom: true, cor: '#d080ff', dur: 30, peso: 1, desc: 'Um sobrevivente deixou uma caixa lacrada (sinal roxo). Pode ter arma rara.' },
+  eclipse:      { nome: 'ECLIPSE', bom: false, cor: '#ff6040', dur: 22, peso: 3, desc: 'O céu escurece: os próximos zumbis vêm como Elite.' },
+  mutacao:      { nome: 'MUTAÇÃO', bom: false, cor: '#c0ff40', dur: 18, peso: 3, desc: 'Os zumbis se regeneram e ficam mais rápidos por 18 s.' },
+  revoada:      { nome: 'REVOADA', bom: false, cor: '#ff9090', dur: 10, peso: 2, desc: 'Um bando de Urubus Infectados está chegando pelo céu!' },
+  terremoto:    { nome: 'TREMOR', bom: false, cor: '#c0a080', dur: 6, peso: 2, desc: 'O chão treme e você perde o equilíbrio. Zumbis brotam do chão perto de você.' },
 };
 
 // Modificadores que deixam a raid mais difícil em troca de mais recompensa
@@ -245,6 +261,8 @@ export const ZUMBIS = {
     desc: 'Segura você e não solta: você fica quase parado levando dano.', dica: 'Use o facão ou a esquiva para se soltar.' },
   ninhada: { nome: 'Mãe-Ninhada', hp: 260, vel: 1.7, dano: 14, raio: 0.6, escala: 1.12, grana: 38, pele: 0x9a7a9a, olho: 0xd060ff,
     desc: 'Carrega a ninhada na barriga: quando morre, solta vários rastejantes.', dica: 'Mate de longe e tenha munição para a ninhada.' },
+  voador: { nome: 'Urubu Infectado', voa: true, hp: 55, vel: 4.4, dano: 9, raio: 0.62, escala: 1.3, grana: 26, pele: 0x3a3030, olho: 0xff3030,
+    desc: 'Ave mutante que circula no alto e dá rasantes. Cima de carro não salva ninguém.', dica: 'Atire quando ele descer para o rasante. Escopeta e submetralhadora ajudam.' },
   // ----- chefes -----
   acougueiro: { nome: 'Açougueiro', boss: true, hp: 3800, vel: 2.6, dano: 35, raio: 0.9, escala: 1.9, grana: 500, pele: 0x9a7a6a, olho: 0xff2a00,
     desc: 'Chefe. Avança em investidas com o cutelo.', dica: 'Saia da frente quando ele brilhar. Se ele bater numa parede, fica tonto e leva mais dano.' },
@@ -257,7 +275,8 @@ export const ZUMBIS = {
     desc: 'Chefe final. Lança rajadas de ácido e invoca a ninhada.', dica: 'Corra em círculos e mate a ninhada rápido.' },
 };
 
-export const BOSS_PESOS = [0, 0, 0, 60, 32, 8];
+// Chefes: Épico é o normal; Lendário é raro e Mítico é raríssimo.
+export const BOSS_PESOS = [0, 0, 18, 60, 19, 3];
 
 // ---------- cartas de melhoria (escolha 1 de 3 ao limpar uma onda; valem até o fim da raid) ----------
 export const CARTAS = [
@@ -317,6 +336,66 @@ export const CONQUISTAS = [
   { id: 'gadgets', nome: 'Engenhoca', icone: '🧨', desc: 'Elimine 25 zumbis com molotov ou minas', grana: 1200, xp: 300, teste: s => (s.stats.gadgetKills || 0) >= 25 },
   { id: 'mitico', nome: 'Lenda Viva', icone: '🌟', desc: 'Tenha uma arma Mítica', grana: 3000, xp: 800, teste: s => s.inv.some(a => a.tier >= 5) },
 ];
+
+// ---------- cosméticos do personagem ----------
+// Moeda premium: só entra na conta com dinheiro de verdade (Pix ou cartão no site do Conselho).
+export const MOEDA = { nome: 'Cérebros', icone: '🧠', singular: 'Cérebro' };
+export const SLOTS_COS = [
+  { id: 'roupa', nome: 'Roupa', icone: '👕' },
+  { id: 'cabeca', nome: 'Cabeça', icone: '⛑' },
+  { id: 'maos', nome: 'Luvas', icone: '🧤' },
+  { id: 'costas', nome: 'Costas', icone: '🎒' },
+];
+// raridade: 0 comum · 1 incomum · 2 raro · 3 épico · 4 lendário · 5 mítico · 6 relíquia (só de chefe, raríssimo)
+export const RARIDADE_COS = [
+  { nome: 'Comum', cor: '#a7adb4' }, { nome: 'Incomum', cor: '#3fd35e' }, { nome: 'Raro', cor: '#3c8dff' },
+  { nome: 'Épico', cor: '#b44dff' }, { nome: 'Lendário', cor: '#ffa020' }, { nome: 'Mítico', cor: '#ff2f4a' },
+  { nome: 'Relíquia', cor: '#40fff0' },
+];
+// preco: em Cérebros (moeda paga). gratis: já vem liberado. nivel: libera grátis nesse nível. chefe: só cai desse chefe.
+export const COSMETICOS = [
+  // roupas
+  { id: 'sobrevivente', slot: 'roupa', nome: 'Sobrevivente', rar: 0, gratis: true, cores: { tronco: 0x4a5a3a, calca: 0x2e3440, bota: 0x2a2018 }, desc: 'Jaqueta surrada e calça jeans. O clássico.' },
+  { id: 'recruta', slot: 'roupa', nome: 'Recruta', rar: 1, nivel: 5, cores: { tronco: 0x4a5236, calca: 0x3e4630, bota: 0x1a1a1a, colete: 0x3a4028 }, desc: 'Farda camuflada. Libera no nível 5.' },
+  { id: 'medico', slot: 'roupa', nome: 'Jaleco de Plantão', rar: 1, nivel: 10, cores: { tronco: 0xe8e8e0, calca: 0x6a8aa0, bota: 0xe0e0e0, cruz: 0xd02020 }, desc: 'Ainda manchado do último plantão. Libera no nível 10.' },
+  { id: 'terno', slot: 'roupa', nome: 'Terno de Velório', rar: 2, preco: 250, cores: { tronco: 0x16161a, calca: 0x16161a, bota: 0x0a0a0a, gravata: 0xa01020 }, desc: 'Já veio vestido pro próprio enterro.' },
+  { id: 'pijama_dino', slot: 'roupa', nome: 'Pijama de Dinossauro', rar: 3, preco: 400, cores: { tronco: 0x3aa04a, calca: 0x3aa04a, bota: 0x2a8a3a, espinhos: 0xf0d040 }, desc: 'Fugiu do apocalipse sem trocar de roupa. Rawr.' },
+  { id: 'banana', slot: 'roupa', nome: 'Fantasia de Banana', rar: 3, preco: 450, cores: { tronco: 0xf2d22a, calca: 0x3a3020, bota: 0x2a2018, banana: 0xf2d22a }, desc: 'Ninguém leva a sério. Nem os zumbis.' },
+  { id: 'astronauta', slot: 'roupa', nome: 'Traje de Astronauta', rar: 4, preco: 900, cores: { tronco: 0xe8e8e8, calca: 0xe0e0e0, bota: 0xb0b0b0, faixa: 0x2050d0 }, desc: 'Voltou da estação espacial e encontrou isso aqui.' },
+  { id: 'avental_acougue', slot: 'roupa', nome: 'Avental do Açougueiro', rar: 6, chefe: 'acougueiro', cores: { tronco: 0xb0a898, calca: 0x2a2420, bota: 0x1a1410, sangue: 0x7a0a0a }, desc: 'Relíquia. Arrancado do próprio Açougueiro. Ainda cheira a carne.' },
+  // cabeça
+  { id: 'bone', slot: 'cabeca', nome: 'Boné Virado', rar: 0, gratis: true, desc: 'Aba pra trás, atitude pra frente.' },
+  { id: 'capacete', slot: 'cabeca', nome: 'Capacete Tático', rar: 1, nivel: 8, desc: 'Proteção de verdade. Libera no nível 8.' },
+  { id: 'panela', slot: 'cabeca', nome: 'Panela na Cabeça', rar: 1, preco: 120, desc: 'Melhor que nada. Faz um barulho ótimo quando leva mordida.' },
+  { id: 'cone', slot: 'cabeca', nome: 'Cone de Trânsito', rar: 2, preco: 180, desc: 'Atenção: sobrevivente em obras.' },
+  { id: 'viking', slot: 'cabeca', nome: 'Capacete Viking', rar: 3, preco: 350, desc: 'Chifres de verdade. Ou quase.' },
+  { id: 'pato', slot: 'cabeca', nome: 'Cabeça de Pato de Borracha', rar: 4, preco: 600, desc: 'Quack. A horda fica confusa.' },
+  { id: 'melancia', slot: 'cabeca', nome: 'Capacete de Melancia', rar: 6, chefe: 'chefe', desc: 'Relíquia. A Abominação guardava isso no estômago.' },
+  { id: 'coroa_rainha', slot: 'cabeca', nome: 'Coroa da Rainha', rar: 6, chefe: 'rainha', desc: 'Relíquia. Tirada da cabeça da Rainha Infectada.' },
+  // mãos
+  { id: 'luva_tatica', slot: 'maos', nome: 'Luvas Táticas', rar: 0, gratis: true, desc: 'Sem dedo, pra sentir o gatilho.' },
+  { id: 'forno', slot: 'maos', nome: 'Luvas de Forno Floridas', rar: 1, preco: 100, desc: 'Da cozinha da vovó direto pro front.' },
+  { id: 'boxe', slot: 'maos', nome: 'Luvas de Boxe', rar: 2, preco: 220, desc: 'Ninguém entendeu como você recarrega com isso.' },
+  { id: 'espuma', slot: 'maos', nome: 'Mãozona de Espuma Nº1', rar: 3, preco: 320, desc: 'Torcida organizada do fim do mundo.' },
+  { id: 'luva_ouro', slot: 'maos', nome: 'Manoplas de Ouro', rar: 6, chefe: 'colosso', desc: 'Relíquia. Derretidas da blindagem do Colosso.' },
+  // costas
+  { id: 'mochila', slot: 'costas', nome: 'Mochila Tática', rar: 0, gratis: true, desc: 'Cabe tudo, menos esperança.' },
+  { id: 'feira', slot: 'costas', nome: 'Sacola de Feira', rar: 1, preco: 90, desc: 'Com alho-poró aparecendo. Saiu pra comprar pão.' },
+  { id: 'isopor', slot: 'costas', nome: 'Isopor de Praia', rar: 2, preco: 200, desc: 'Gelo, refri e duas granadas.' },
+  { id: 'unicornio', slot: 'costas', nome: 'Mochila de Unicórnio', rar: 3, preco: 380, desc: 'Brilha no escuro. Infelizmente.' },
+  { id: 'jetpack', slot: 'costas', nome: 'Jetpack Furado', rar: 5, preco: 1200, desc: 'Não voa, mas solta fumaça com estilo.' },
+  { id: 'ovo_ninhada', slot: 'costas', nome: 'Ovo da Ninhada', rar: 6, chefe: 'rainha', desc: 'Relíquia. Ainda pulsa... às vezes.' },
+  { id: 'cutelo_costas', slot: 'costas', nome: 'Cutelo nas Costas', rar: 6, chefe: 'acougueiro', desc: 'Relíquia. O cutelo que ele arremessava em você.' },
+];
+export const COS_POR_ID = Object.fromEntries(COSMETICOS.map(c => [c.id, c]));
+// Chance de um chefe soltar uma relíquia (o sorteio de verdade é feito no servidor do Conselho)
+export const CHANCE_RELIQUIA = 0.006;
+export function cosLiberado(save, c) {
+  if (!c) return false;
+  if (c.gratis) return true;
+  if (c.nivel && (save.nivel || 1) >= c.nivel) return true;
+  return (save.cosDono || []).includes(c.id);
+}
 
 // ---------- perícias (árvore de habilidades) ----------
 export const PERICIAS = [
@@ -451,7 +530,8 @@ function saveInicial() {
     coletes: ['nenhum'], colete: 'nenhum',
     camos: ['padrao'],
     mods: { compensador: 1, estendido: 1 },
-    granadas: 2, kits: 2, torretas: 1, molotovs: 1, minas: 1, iscas: 1, conquistas: {},
+    granadas: 2, kits: 2, torretas: 1, molotovs: 1, minas: 1, iscas: 1, crios: 1, drones: 0, conquistas: {},
+    visual: { roupa: 'sobrevivente', cabeca: null, maos: 'luva_tatica', costas: 'mochila' }, cosDono: [],
     xp: 0, nivel: 1, pontos: 0, pericias: {}, missoes: [], zonasExtraidas: [],
     stats: { raids: 0, extracoes: 0, mortes: 0, abates: 0, melhorOnda: 0, melhorSobrevivencia: 0, headshots: 0, porTipo: {} },
     opcoes: { som: true, sens: 1 },
@@ -463,7 +543,7 @@ export function carregar() {
     const s = JSON.parse(localStorage.getItem(CHAVE));
     if (s && Array.isArray(s.inv)) {
       const base = saveInicial();
-      return { ...base, ...s, stats: { ...base.stats, ...s.stats }, opcoes: { ...base.opcoes, ...s.opcoes } };
+      return { ...base, ...s, stats: { ...base.stats, ...s.stats }, opcoes: { ...base.opcoes, ...s.opcoes }, visual: { ...base.visual, ...(s.visual || {}) } };
     }
   } catch (e) { /* save corrompido: recomeça */ }
   return saveInicial();
@@ -484,4 +564,33 @@ export function armaPorUid(save, uid) {
 
 export function fmt(n) {
   return '$' + Math.floor(n).toLocaleString('pt-BR');
+}
+
+// ---------- PODER (ranking) ----------
+// A mesma conta é refeita no servidor do Conselho com os números que ele mesmo conferiu.
+export const PODER_TIER = [20, 60, 150, 350, 800, 1800];
+const CHEFES_PODER = ['acougueiro', 'chefe', 'colosso', 'rainha'];
+export function poderArma(a) { return a ? Math.round(PODER_TIER[a.tier] * (1 + 0.06 * (maestria(a).nivel - 1))) : 0; }
+export function poderDe(save) {
+  const melhor = slot => Math.max(0, ...save.inv.filter(a => TIPOS[a.tipo] && TIPOS[a.tipo].slot === slot).map(poderArma));
+  const st = save.stats || {}, pt = st.porTipo || {};
+  const chefes = CHEFES_PODER.reduce((a, c) => a + (pt[c] || 0), 0);
+  return Math.round(
+    (save.nivel || 1) * 100 + melhor('primaria') + melhor('secundaria') +
+    (st.abates || 0) * 0.3 + (st.extracoes || 0) * 25 + chefes * 80 + (st.melhorSobrevivencia || 0) * 30 +
+    Object.keys(save.conquistas || {}).length * 50,
+  );
+}
+export function resumoPerfil(save) {
+  const st = save.stats || {}, pt = st.porTipo || {};
+  const melhorDe = slot => save.inv.filter(a => TIPOS[a.tipo] && TIPOS[a.tipo].slot === slot).sort((a, b) => poderArma(b) - poderArma(a))[0];
+  const arma = a => a ? { tipo: a.tipo, tier: a.tier, maestria: maestria(a).nivel, nome: a.nome } : null;
+  return {
+    nivel: save.nivel || 1, xp: save.xp || 0, poderLocal: poderDe(save),
+    primaria: arma(melhorDe('primaria')), secundaria: arma(melhorDe('secundaria')),
+    conquistas: Object.keys(save.conquistas || {}).length,
+    stats: { abates: st.abates || 0, extracoes: st.extracoes || 0, raids: st.raids || 0, melhorOnda: st.melhorOnda || 0, melhorSobrevivencia: st.melhorSobrevivencia || 0,
+      chefes: CHEFES_PODER.reduce((a, c) => a + (pt[c] || 0), 0) },
+    visual: save.visual,
+  };
 }

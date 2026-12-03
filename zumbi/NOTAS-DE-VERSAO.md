@@ -1,6 +1,27 @@
 # Apocalipse Z — Notas de versão
 
-## 1.1 "Sobreviventes" (em construção)
+## 1.2 "Ranking e Relíquias"
+
+- **Tela inicial nova (▶ Jogar):** 3 passos — escolha o modo, a zona (com a recomendada marcada) e confira o equipamento — e um botão
+  grande **INICIAR RAID**. Modificadores e controles ficam em "Opções avançadas".
+- **Ranking de Poder** (aba 🏆 Ranking e no site): o poder soma nível, as melhores armas, abates, extrações, chefes, melhor
+  Sobrevivência e conquistas. Dentro do site do Conselho o ranking é global e conferido pelo servidor.
+- **Cérebros 🧠:** moeda premium comprada no site com Pix ou cartão (Mercado Pago). Só serve para cosméticos — não compra força.
+- **Aba Visual (inventário de skins):** 28 itens em 4 espaços (roupa, cabeça, mãos e costas): ganhe por nível, compre com
+  Cérebros ou consiga **Relíquias** que só caem dos chefes (0,6% por chefe, sorteado no servidor): Avental do Açougueiro,
+  Coroa da Rainha, Melancia, Ovo da Ninhada...
+- **Fim de raid cinematográfico:** câmera sobe mostrando o personagem, a barra de XP enche, o saldo sobe e as armas voam para o inventário.
+- **Loot mais difícil:** Épico, Lendário e Mítico ficaram bem mais raros (caixas, zonas e chefes).
+- **Subir em carros, caixas e muretas:** pule de frente para o obstáculo ([Espaço]); lá em cima os zumbis comuns não alcançam.
+- **Açougueiro arremessa o cutelo** (o cutelo brilha antes: desvie para o lado).
+- **Inimigo voador:** Urubu Infectado — circula no céu e dá rasantes. Explosões não pegam no alto; mire para cima.
+- **Gadgets novos:** Granada Criogênica (tecla N, congela; congelados levam +50% de dano) e Drone de Combate (tecla J, 25 s atirando).
+- **Eventos raros** (até 2 por raid): Chuva de Dinheiro, Apoio Aéreo, Adrenalina, Mercador Fantasma (bons) e Eclipse,
+  Mutação, Revoada, Terremoto (ruins, pagam bônus se você sobreviver).
+- **Áudio:** o jogo aceita efeitos e música em arquivo (`audio/IDEIAS-DE-AUDIO.md`).
+- **Assets:** todas as armas em `.glb` e `.png` em `assets/armas/`.
+
+## 1.1 "Sobreviventes"
 
 Já no jogo:
 - **Cartas de melhoria entre ondas:** ao limpar uma onda, escolha 1 de 3 bônus (15 cartas) que valem até o fim da raid. Teclas 1/2/3 ou toque.
