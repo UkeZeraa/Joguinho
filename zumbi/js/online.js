@@ -11,7 +11,7 @@ export const online = {
   cerebros: 0,
   cosmeticos: [],        // ids comprados ou ganhos (guardados no servidor)
   comprarUrl: '/membros/jogos/zumbi/cerebros',
-  entrarUrl: '/entrar?next=/zumbi/',
+  entrarUrl: '/entrar?next=/zumbi/index.html',
 };
 
 async function chamar(caminho, opcoes = {}) {

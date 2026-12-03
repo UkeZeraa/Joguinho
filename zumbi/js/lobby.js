@@ -1168,3 +1168,8 @@ conectar().then(() => {
 $('carregando').classList.add('saindo');
 setTimeout(() => $('carregando').remove(), 600);
 render();
+
+// modo offline (PWA): registra o service worker depois que o jogo abre
+if ('serviceWorker' in navigator && location.protocol !== 'file:' && !location.search.includes('debug')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
