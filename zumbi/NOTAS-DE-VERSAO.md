@@ -1,5 +1,14 @@
 # Apocalipse Z — Notas de versão
 
+## 1.4 "Mudança de Casa"
+
+- **Recarregar Cérebros sem sair do jogo:** toque no 🧠 do topo (ou em "+ Recarregar" na aba Visual), escolha o pacote e pague
+  com Pix ali mesmo (QR code e copia e cola) ou com cartão (abre o Mercado Pago em outra aba). O saldo atualiza sozinho quando o
+  pagamento é aprovado.
+- **Leve seu progresso para o site:** quem joga no endereço antigo (GitHub Pages) vê a faixa "O Apocalipse Z mudou de casa!".
+  O botão leva o progresso inteiro dentro do próprio link (nada passa por servidor). Se já houver progresso no site, o jogo
+  pergunta qual manter. Com login, ele vai direto para a conta.
+
 ## 1.3 "Na Nuvem"
 
 - **Progresso salvo na conta:** com login no site do Conselho, o progresso vai para a sua conta sozinho (indicador ☁ salvo no topo).
