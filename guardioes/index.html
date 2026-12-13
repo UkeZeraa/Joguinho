@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1b1430">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Guardiões do Reino</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700;900&family=Cinzel:wght@600;800&family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "./lib/three.module.min.js", "three/addons/": "./lib/jsm/" } }</script>
+</head>
+<body>
+<canvas id="cena"></canvas>
+<div id="flutuantes"></div>
+
+<!-- HUD do jogo -->
+<div id="hud">
+  <div class="painel recursos">
+    <span class="rec vida" title="Vidas do castelo">❤ <b id="vidas">20</b></span>
+    <span class="rec ouro" title="Ouro">🪙 <b id="ouro">0</b></span>
+    <span class="rec onda" title="Onda">⚔ <b id="onda">0/0</b></span>
+  </div>
+  <div id="nomeFase"></div>
+  <div class="painel botoes">
+    <button id="btnVel" class="redondo" title="Velocidade">1×</button>
+    <button id="btnSom" class="redondo btnSom" title="Som">🔊</button>
+    <button id="btnPausa" class="redondo" title="Pausar">❚❚</button>
+  </div>
+</div>
+<div id="acoes">
+  <button id="btnMeteoro" title="Chuva de Meteoros"><span class="icone">☄</span><span id="meteoroCd"></span></button>
+  <div id="ondaBox">
+    <div id="previa"></div>
+    <button id="btnOnda"><span class="espadas">⚔</span><span id="ondaTxt">Começar!</span></button>
+  </div>
+</div>
+<div id="radial"></div>
+<div id="info"></div>
+<div id="banner"></div>
+<div id="avisos"></div>
+
+<!-- Tela inicial -->
+<section id="telaInicio" class="tela">
+  <div class="titulo">
+    <small>Os Guardiões do</small>
+    <h1>REINO</h1>
+    <p class="lema">Defenda o reino fase após fase</p>
+  </div>
+  <div id="heroisInicio"></div>
+  <div class="menuBotoes">
+    <button id="btnJogar" class="btn grande">▶ Jogar</button>
+    <div class="linha">
+      <button id="btnAjuda" class="btn">Como jogar</button>
+      <button id="btnQualidade" class="btn">Gráficos</button>
+      <button id="btnSomMenu" class="btn redondo btnSom">🔊</button>
+    </div>
+  </div>
+</section>
+
+<!-- Mapa das fases -->
+<section id="telaMapa" class="tela">
+  <div class="mapaMoldura">
+    <canvas id="mapaCanvas"></canvas>
+    <div id="nosFase"></div>
+    <div class="mapaTopo"><button id="btnVoltarInicio" class="btn pequeno">◀ Início</button><h2>Reino de Valéria</h2><span id="totalEstrelas"></span></div>
+  </div>
+</section>
+
+<!-- Pausa -->
+<section id="telaPausa" class="tela escura">
+  <div class="cartao">
+    <h2>Pausado</h2>
+    <button id="btnContinuar" class="btn grande">▶ Continuar</button>
+    <button id="btnReiniciar" class="btn">↻ Reiniciar fase</button>
+    <button id="btnSairMapa" class="btn">🗺 Mapa do reino</button>
+  </div>
+</section>
+
+<!-- Fim -->
+<section id="telaFim" class="tela escura">
+  <div class="cartao">
+    <div id="fimEstrelas"></div>
+    <h2 id="fimTitulo">Vitória!</h2>
+    <p id="fimTexto"></p>
+    <button id="btnProxima" class="btn grande">Próxima fase ▶</button>
+    <button id="btnRepetir" class="btn">↻ Jogar de novo</button>
+    <button id="btnMapa" class="btn">🗺 Mapa do reino</button>
+  </div>
+</section>
+
+<!-- Ajuda -->
+<section id="telaAjuda" class="tela escura">
+  <div class="cartao ajuda">
+    <h2>Como jogar</h2>
+    <ul>
+      <li><b>Toque numa plataforma de pedra</b> para contratar um herói. Toque no herói uma vez para ver a ficha e <b>de novo para confirmar</b>.</li>
+      <li>Toque num herói já contratado para <b>treinar</b> (3 níveis, a roupa e os poderes mudam) ou <b>dispensar</b> (recebe 60% de volta).</li>
+      <li>Aperte <b>⚔ Começar</b> para chamar cada onda (rodada). Chamar antes da hora dá ouro extra.</li>
+      <li><b>☄ Chuva de Meteoros:</b> toque no botão e depois no caminho.</li>
+      <li>Arraste para mover a câmera, pinça ou rodinha para dar zoom. <b>Espaço</b> chama a onda, <b>P</b> pausa.</li>
+      <li>Cada inimigo que chega ao castelo tira vidas. Vença com 18+ vidas para ganhar ★★★.</li>
+    </ul>
+    <div class="guia">
+      <div><b>🏹 Arqueira</b> rápida, acerta voadores</div>
+      <div><b>🔥 Mago</b> fogo em área, ignora armadura</div>
+      <div><b>❄ Gelo</b> deixa tudo lento</div>
+      <div><b>💣 Anão</b> canhão de longo alcance</div>
+      <div><b>⚔ Paladino</b> golpe em vários de perto</div>
+    </div>
+    <button id="btnFecharAjuda" class="btn grande">Entendi!</button>
+  </div>
+</section>
+
+<div id="carregando" class="ativa"><div class="anel"></div><span>Preparando o reino...</span></div>
+
+<script type="module" src="js/jogo.js"></script>
+</body>
+</html>

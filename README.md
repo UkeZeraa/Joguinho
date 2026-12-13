@@ -5,6 +5,7 @@
 | Fuga do Flávio | raiz | https://ukezeraa.github.io/Joguinho/ |
 | Cadê Meu Cigarro? | [`cigarro/`](cigarro/) | https://ukezeraa.github.io/Joguinho/cigarro/ |
 | Apocalipse Z (FPS de zumbis) | [`zumbi/`](zumbi/) | https://ukezeraa.github.io/Joguinho/zumbi/ |
+| Guardiões do Reino (Tower Defense 2.5D) | [`guardioes/`](guardioes/) | https://ukezeraa.github.io/Joguinho/guardioes/ |
 
 Cada jogo fica na sua própria pasta, com seus arquivos, vozes e recorde salvos separados.
 
@@ -259,3 +260,55 @@ em tela cheia e deitada. O Expo Go já traz a WebView, então não precisa de bu
    ```
 3. Abra o **Expo Go** no celular e escaneie o QR code (o celular precisa estar na mesma rede;
    se não estiver, use `npx expo start --tunnel`).
+
+---
+
+# Guardiões do Reino 🏰⚔️
+
+Tower Defense por **rodadas (ondas)** em **2.5D**: os personagens são **ilustrações 2D**
+(contorno, sombreado, brilho e animação quadro a quadro) e o mundo é **3D de verdade**
+(Three.js): terreno com relevo, árvores, lagos com reflexo, lava brilhante, sombras,
+neblina, partículas e bloom.
+
+Você vai **pulando de fase em fase** pelo mapa do Reino de Valéria:
+
+| # | Fase | Ondas | Novidades |
+| --- | --- | --- | --- |
+| 1 | Floresta de Eldoria | 8 | Goblins, Lobos, Orcs e o **Rei Troll** |
+| 2 | Dunas de Sahrim | 10 | Esqueletos no deserto |
+| 3 | Pântano Sombrio | 12 | Dois caminhos e Morcegos voadores |
+| 4 | Picos Gelados | 14 | Golems de Pedra e dois Reis Troll |
+| 5 | Cidadela Vulcânica | 15 | O **Dragão Ancião** |
+
+## Heróis (torres)
+
+| Herói | Ataque |
+| --- | --- |
+| **Lyra, a Arqueira** | Flechas rápidas, acerta voadores |
+| **Ignar, o Mago do Fogo** | Bola de fogo em área, ignora armadura (queima no nível 2+) |
+| **Neve, a Feiticeira do Gelo** | Deixa os inimigos lentos (em área no nível 2+) |
+| **Borin, o Anão Canhoneiro** | Canhão de longo alcance em área (não acerta voadores) |
+| **Aldric, o Paladino** | Golpe sagrado em vários inimigos de perto |
+
+Cada herói tem **3 níveis**: a roupa, as armas e o brilho do desenho mudam a cada treino.
+Também há o poder **Chuva de Meteoros** (recarrega em 40 s).
+
+## Como jogar
+
+- Toque numa **plataforma de pedra** → escolha o herói (1º toque mostra a ficha, 2º confirma).
+- Toque num herói para **treinar** ou **dispensar** (60% do ouro de volta).
+- **⚔ Começar** chama a próxima onda; chamar antes da hora dá ouro extra.
+- Arraste para mover a câmera, pinça/rodinha para zoom, **Espaço** chama a onda, **P** pausa.
+- Vença com 18+ vidas para ganhar ★★★. As estrelas e as fases liberadas ficam salvas.
+- Botão **Gráficos** na tela inicial: Alto / Médio / Leve (para celulares mais fracos).
+
+## Arquivos
+
+| Arquivo | O que tem |
+| --- | --- |
+| `guardioes/js/arte.js` | Pintura dos personagens 2D (heróis e inimigos) e animações |
+| `guardioes/js/mundo.js` | Mundo 3D de cada bioma: terreno, caminhos, lagos, vegetação, castelo, portal |
+| `guardioes/js/jogo.js` | Ondas, heróis, projéteis, câmera, toque e menus |
+| `guardioes/js/dados.js` | Atributos dos heróis e inimigos, fases e geração das ondas |
+| `guardioes/js/efeitos.js` | Partículas (fogo, gelo, explosões, neve, brasas...) |
+| `guardioes/js/audio.js` | Efeitos sonoros e música sintetizados |
