@@ -5,6 +5,7 @@
 | Fuga do Flávio | raiz | https://ukezeraa.github.io/Joguinho/ |
 | Cadê Meu Cigarro? | [`cigarro/`](cigarro/) | https://ukezeraa.github.io/Joguinho/cigarro/ |
 | Apocalipse Z (FPS de zumbis) | [`zumbi/`](zumbi/) | https://ukezeraa.github.io/Joguinho/zumbi/ |
+| Criadouro Caótico (Roblox) | [`roblox-criadouro/`](roblox-criadouro/) | abre no Roblox Studio (veja o README da pasta) |
 
 Cada jogo fica na sua própria pasta, com seus arquivos, vozes e recorde salvos separados.
 
