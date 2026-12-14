@@ -6,6 +6,7 @@
 | Cadê Meu Cigarro? | [`cigarro/`](cigarro/) | https://ukezeraa.github.io/Joguinho/cigarro/ |
 | Apocalipse Z (FPS de zumbis) | [`zumbi/`](zumbi/) | https://ukezeraa.github.io/Joguinho/zumbi/ |
 | Guardiões do Reino (Tower Defense 2.5D) | [`guardioes/`](guardioes/) | https://ukezeraa.github.io/Joguinho/guardioes/ |
+| Rouba-Bandeira: Arena (Capture a Bandeira 2.5D) | [`bandeira/`](bandeira/) | https://ukezeraa.github.io/Joguinho/bandeira/ |
 
 Cada jogo fica na sua própria pasta, com seus arquivos, vozes e recorde salvos separados.
 
@@ -312,3 +313,65 @@ Também há o poder **Chuva de Meteoros** (recarrega em 40 s).
 | `guardioes/js/dados.js` | Atributos dos heróis e inimigos, fases e geração das ondas |
 | `guardioes/js/efeitos.js` | Partículas (fogo, gelo, explosões, neve, brasas...) |
 | `guardioes/js/audio.js` | Efeitos sonoros e música sintetizados |
+
+---
+
+# Rouba-Bandeira: Arena
+
+Capture a bandeira em **2.5D isométrico**, visual cartoon de traço grosso. Traga a bandeira da
+**Gangue do Caos** para a sua base sem perder a sua. **3 capturas vencem.** Tudo é desenhado por
+código (sem imagens) e roda em HTML + JavaScript puro.
+
+## Heróis (Esquadrão Trovão)
+
+| Herói | Papel | Habilidade |
+| --- | --- | --- |
+| Brutão | Tanque, escudão | **Investida**: atropela, atordoa e bate forte em torre |
+| Faísca | Velocista | **Turbo**: quase o dobro da velocidade por 2,6 s |
+| Mira | Atiradora de besta | **Tiro Carregado**: atravessa até 4 alvos |
+| Gambiarra | Engenheiro | **Torreta**: monta uma metralhadora por 10 s |
+
+Você joga com um deles; os outros entram como aliados controlados pela IA (2 no Normal/Difícil, 3 no Fácil).
+
+## Torres (só do seu lado do rio)
+
+| Torre | Custo | Para quê |
+| --- | --- | --- |
+| Canhão | 70 | Bala de área, arrasa grupo |
+| Gelo | 50 | Deixa o inimigo lento |
+| Tesla | 85 | Raio que pula em 3 alvos |
+| Radar | 40 | Avisa no rádio quem entrou e marca (+25% de dano) |
+| Muralha | 25 | Bloqueia passagem (não pode fechar todos os caminhos) |
+| Cura | 60 | Cura aliados e torres em volta |
+
+## A Gangue do Caos e a IA
+
+Ratão (ladrão), Marreta (brutamonte), Estilingue (atirador), Pavio (sabotador de torres) e
+Dr. Remendo (médico). Um **Capitão Caos** comanda o bando e fala no rádio o que está planejando:
+
+- **Não trapaceia:** só sabe onde você está se alguém do bando, uma torre ou o radar deles te viu
+  (quem carrega bandeira sempre aparece).
+- **Mapa de perigo:** desvia das suas torres e dos lugares onde já morreu.
+- **Ataque combinado:** escolhe a pista mais segura, junta ladrão + escolta antes de atravessar e
+  manda uma **isca** fazer barulho em outra pista.
+- **Sabotagem:** o Pavio vai atrás da torre que mais atrapalha a rota escolhida.
+- **Caça:** quando você rouba a bandeira, um calcula o ponto de **interceptação** no seu caminho e
+  outro **acampa a sua base**.
+- **Aprende:** pista onde perdeu o ladrão fica "cara" e ele troca de rota; constrói torres onde você
+  mais passa.
+- Na tecla **I** dá para ver a tarefa de cada inimigo (ROUBAR, ISCA, SABOTAR, CAÇAR, DEFESA...).
+
+## Controles
+
+- **PC:** `WASD` mover · mouse mira · clique ataca · `Q`/`Espaço` habilidade · `1`–`6` torres
+  (clique para erguer, `Shift` mantém, botão direito cancela) · `I` tática inimiga · `P` pausa · `M` som.
+- **Celular (deitado):** joystick à esquerda, ATACAR (mira automática) e HABILIDADE à direita;
+  toque numa torre e depois no chão para erguer.
+
+| Arquivo | O que tem |
+| --- | --- |
+| `bandeira/index.html` | Telas, HUD e estilo |
+| `bandeira/js/dados.js` | Heróis, gangue, torres, geração do mapa e A* |
+| `bandeira/js/arte.js` | Desenho procedural (chão, personagens, torres, bandeira) |
+| `bandeira/js/ia.js` | Comandante e comportamento estratégico de cada unidade |
+| `bandeira/js/jogo.js` | Combate, bandeiras, câmera, controles, som e telas |
