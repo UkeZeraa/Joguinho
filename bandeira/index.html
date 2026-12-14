@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#122638">
+<title>Rouba-Bandeira: Arena</title>
+<meta name="claude:search" content="Jogo de capturar a bandeira (rouba-bandeira) em 2.5D isométrico com visual cartoon de traço grosso. Você escolhe um herói do Esquadrão Trovão (tanque, velocista, atiradora ou engenheiro), ergue torres de canhão, gelo, tesla, radar, muralha e cura, e enfrenta a Gangue do Caos: rato ladrão, javali brutamonte, macaco do estilingue, toupeira da dinamite e sapo médico, comandados por uma IA que planeja rotas, usa isca, sabota torres e caça quem rouba a bandeira.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='14' y='6' width='6' height='54' rx='3' fill='%231c1726'/%3E%3Cpath d='M20 8h34l-8 11 8 11H20z' fill='%23e0413a' stroke='%231c1726' stroke-width='4'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+<style>
+:root { --tinta:#1c1726; --azul:#2f7de1; --azulE:#1a4c94; --caos:#e0413a; --caosE:#8f1f1a; --ouro:#ffd23f; --painel:#241d33; --papel:#fff6e0; }
+* { box-sizing:border-box; min-width:0; -webkit-tap-highlight-color:transparent; }
+html,body { margin:0; height:100%; overflow:hidden; background:#122638; color:#fff; font:16px/1.4 Nunito, system-ui, sans-serif; user-select:none; -webkit-user-select:none; touch-action:none; }
+canvas#tela { position:fixed; inset:0; display:block; cursor:crosshair; }
+button { font:inherit; color:inherit; cursor:pointer; }
+.oculto { display:none !important; }
+h1,h2,b.t,.lil { font-family:"Lilita One", "Arial Black", sans-serif; font-weight:400; letter-spacing:.5px; }
+.bt { border:3px solid var(--tinta); border-radius:14px; padding:12px 22px; background:var(--ouro); color:var(--tinta); font-family:"Lilita One", sans-serif; font-size:20px; box-shadow:0 5px 0 var(--tinta); transition:transform .08s; min-height:48px; }
+.bt:active { transform:translateY(4px); box-shadow:0 1px 0 var(--tinta); }
+.bt.sec { background:#fff; }
+.bt:focus-visible, .card:focus-visible, .btTorre:focus-visible { outline:3px solid #fff; outline-offset:3px; }
+
+/* ---------- menu ---------- */
+#menu { position:fixed; inset:0; overflow-y:auto; touch-action:pan-y; background:linear-gradient(90deg, rgba(18,38,56,.96) 0%, rgba(18,38,56,.88) 48%, rgba(18,38,56,.35) 100%); padding:max(18px, env(safe-area-inset-top)) 18px 24px; }
+.miolo { max-width:1100px; margin:0 auto; display:grid; gap:18px; }
+.logo { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+.logo h1 { margin:0; font-size:clamp(38px, 7vw, 64px); line-height:1; color:var(--ouro); -webkit-text-stroke:3px var(--tinta); paint-order:stroke fill; text-shadow:0 6px 0 var(--tinta); transform:rotate(-2deg); }
+.logo span { font-family:"Lilita One"; font-size:22px; background:var(--caos); border:3px solid var(--tinta); border-radius:10px; padding:2px 12px; transform:rotate(3deg); box-shadow:0 4px 0 var(--tinta); }
+.intro { margin:0; max-width:640px; color:#d9e4f0; font-size:16px; }
+.secao { font-family:"Lilita One"; font-size:20px; margin:4px 0 -6px; color:#8cc0ff; }
+#herois { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:12px; }
+.card { text-align:left; background:var(--papel); color:var(--tinta); border:3px solid var(--tinta); border-radius:16px; padding:10px 12px 12px; box-shadow:0 5px 0 var(--tinta); display:grid; gap:2px; transition:transform .1s; }
+.card canvas { width:96px; height:96px; justify-self:center; background:radial-gradient(circle at 50% 70%, #cfe3ff 0 45%, transparent 46%); }
+.card b { font-family:"Lilita One"; font-weight:400; font-size:22px; line-height:1; }
+.card i { font-style:normal; font-weight:900; font-size:13px; color:var(--azulE); }
+.card p { margin:2px 0 4px; font-size:13.5px; line-height:1.3; }
+.card small { font-weight:900; font-size:13px; color:#a0461b; }
+.card.sel { background:var(--ouro); transform:translateY(-4px); box-shadow:0 9px 0 var(--tinta); }
+.stats { display:grid; gap:3px; font-size:12px; font-weight:800; }
+.stats div { display:grid; grid-template-columns:76px 1fr; align-items:center; gap:6px; }
+.stats em { height:8px; background:#d9cfb8; border:2px solid var(--tinta); border-radius:6px; overflow:hidden; display:block; }
+.stats em i { display:block; height:100%; background:var(--azul); }
+.linha { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+#dif { display:flex; border:3px solid var(--tinta); border-radius:14px; overflow:hidden; box-shadow:0 5px 0 var(--tinta); }
+#dif button { border:0; background:#fff; color:var(--tinta); padding:10px 16px; font-family:"Lilita One"; font-size:17px; min-height:46px; }
+#dif button + button { border-left:3px solid var(--tinta); }
+#dif button.sel { background:var(--caos); color:#fff; }
+#btJogar { font-size:26px; padding:12px 40px; }
+.gangueBox { background:rgba(143,31,26,.35); border:3px solid var(--tinta); border-radius:16px; padding:10px 12px; }
+.gangueBox h3 { margin:0 0 6px; font-family:"Lilita One"; font-weight:400; color:#ffb4a8; font-size:18px; }
+#gangue { display:flex; gap:10px; flex-wrap:wrap; }
+.vilao { display:grid; justify-items:center; width:92px; text-align:center; }
+.vilao canvas { width:64px; height:64px; }
+.vilao b { font-family:"Lilita One"; font-weight:400; font-size:15px; line-height:1.1; }
+.vilao i { font-style:normal; font-size:12px; font-weight:800; color:#ffcfc6; }
+.ajuda { font-size:13.5px; color:#b9c8d8; margin:0; }
+.ajuda kbd { background:#fff; color:var(--tinta); border:2px solid var(--tinta); border-radius:6px; padding:0 5px; font-family:Nunito; font-weight:900; font-size:12px; }
+
+/* ---------- HUD ---------- */
+#hud { position:fixed; inset:0; pointer-events:none; }
+#hud > * { pointer-events:auto; }
+#placar { position:absolute; top:max(10px, env(safe-area-inset-top)); left:50%; transform:translateX(-50%); display:flex; align-items:stretch; border:3px solid var(--tinta); border-radius:16px; overflow:hidden; box-shadow:0 5px 0 var(--tinta); pointer-events:none; }
+#placar .lado { display:flex; align-items:center; gap:10px; padding:4px 14px; }
+#placar .azul { background:var(--azul); }
+#placar .caos { background:var(--caos); }
+#placar b { font-family:"Lilita One"; font-weight:400; font-size:34px; line-height:1; -webkit-text-stroke:2px var(--tinta); paint-order:stroke fill; }
+#placar .nm { display:grid; line-height:1.05; font-family:"Lilita One"; font-size:16px; }
+#placar .nm small { font-family:Nunito; font-weight:900; font-size:11px; opacity:.9; }
+#placar .nm small.alerta { color:var(--ouro); animation:piscar .5s infinite alternate; }
+#placar .meta { background:var(--papel); color:var(--tinta); font-family:"Lilita One"; font-size:13px; padding:0 8px; display:grid; place-items:center; text-align:center; line-height:1; }
+@keyframes piscar { to { opacity:.35; } }
+#painelHeroi { position:absolute; top:max(10px, env(safe-area-inset-top)); left:10px; display:flex; gap:8px; align-items:center; background:var(--painel); border:3px solid var(--tinta); border-radius:16px; padding:6px 10px 6px 6px; box-shadow:0 5px 0 var(--tinta); pointer-events:none; width:250px; }
+#retrato { width:56px; height:56px; background:#33508a; border-radius:12px; border:3px solid var(--tinta); }
+#painelHeroi .info { flex:1; display:grid; gap:3px; }
+#retratoNome { font-family:"Lilita One"; font-size:18px; line-height:1; }
+.barra { height:12px; background:#3b3548; border:2px solid var(--tinta); border-radius:7px; overflow:hidden; position:relative; }
+.barra i { display:block; height:100%; background:#5fd35f; transition:width .1s; }
+#hpTxt { position:absolute; inset:0; font-size:9.5px; font-weight:900; line-height:9px; text-align:center; text-shadow:0 1px 0 #000; }
+#habBox { display:flex; align-items:center; gap:6px; font-size:12px; font-weight:900; color:#b9b2c8; }
+#habBox .barra { flex:1; height:9px; }
+#habBox .barra i { background:#8cc0ff; }
+#habBox.pronta { color:var(--ouro); }
+#habBox.pronta .barra i { background:var(--ouro); }
+#ouro { position:absolute; top:max(80px, calc(env(safe-area-inset-top) + 70px)); left:10px; display:flex; align-items:center; gap:7px; background:var(--painel); border:3px solid var(--tinta); border-radius:12px; padding:3px 12px 3px 6px; box-shadow:0 4px 0 var(--tinta); font-family:"Lilita One"; font-size:20px; pointer-events:none; }
+#ouro .moeda { width:20px; height:20px; border-radius:50%; background:radial-gradient(circle at 35% 35%, #fff6b0, var(--ouro) 45%, #d89a12); border:2.5px solid var(--tinta); }
+#cantoD { position:absolute; top:max(10px, env(safe-area-inset-top)); right:10px; display:grid; gap:8px; justify-items:end; }
+#mini { width:176px; height:96px; background:rgba(18,38,56,.85); border:3px solid var(--tinta); border-radius:14px; box-shadow:0 4px 0 var(--tinta); pointer-events:none; }
+#btPausa { width:44px; height:44px; padding:0; font-size:16px; border-radius:12px; }
+#radio { position:absolute; left:10px; top:max(126px, calc(env(safe-area-inset-top) + 116px)); width:min(340px, 46vw); display:grid; gap:5px; pointer-events:none; }
+.msg { background:rgba(28,23,38,.82); border-left:6px solid var(--azul); border-radius:8px; padding:5px 9px; font-size:13.5px; font-weight:800; line-height:1.25; animation:entra .25s ease-out; transition:opacity 1s; }
+.msg.caos { border-left-color:var(--caos); }
+.msg b { font-family:"Lilita One"; font-weight:400; margin-right:3px; }
+.msg.azul b { color:#8cc0ff; } .msg.caos b { color:#ff9a8a; }
+.msg.velha { opacity:.4; }
+@keyframes entra { from { transform:translateX(-20px); opacity:0; } }
+#aviso { position:absolute; top:28%; left:50%; width:min(92vw, 900px); transform:translate(-50%,-50%) scale(.5); font-family:"Lilita One"; font-size:clamp(22px, 4.2vw, 46px); line-height:1.05; -webkit-text-stroke:3px var(--tinta); paint-order:stroke fill; text-shadow:0 5px 0 var(--tinta); opacity:0; pointer-events:none; text-align:center; }
+#aviso.mostra { animation:aviso 2.6s ease-out forwards; }
+@keyframes aviso { 0% { opacity:0; transform:translate(-50%,-50%) scale(.4) rotate(-4deg); } 10% { opacity:1; transform:translate(-50%,-50%) scale(1.1) rotate(-2deg); } 18% { transform:translate(-50%,-50%) scale(1) rotate(-2deg); } 85% { opacity:1; } 100% { opacity:0; transform:translate(-50%,-60%) scale(1) rotate(-2deg); } }
+#dano { position:absolute; inset:0; pointer-events:none; box-shadow:inset 0 0 80px rgba(255,40,40,.7); opacity:0; }
+#dano.pisca { animation:dano .35s; }
+@keyframes dano { 0% { opacity:1; } 100% { opacity:0; } }
+#barraTorres { position:absolute; bottom:max(10px, env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); display:flex; gap:6px; background:var(--painel); border:3px solid var(--tinta); border-radius:18px; padding:6px; box-shadow:0 5px 0 var(--tinta); }
+.btTorre { position:relative; width:76px; border:3px solid var(--tinta); border-radius:12px; background:#3a3150; padding:2px 2px 4px; display:grid; justify-items:center; box-shadow:0 3px 0 var(--tinta); }
+.btTorre canvas { width:48px; height:48px; }
+.btTorre .tn { font-family:"Lilita One"; font-size:13px; line-height:1; }
+.btTorre .tc { font-weight:900; font-size:12px; color:var(--ouro); }
+.btTorre .tk { position:absolute; top:2px; left:4px; font-size:11px; font-weight:900; color:#b9b2c8; }
+.btTorre.sel { background:var(--azul); transform:translateY(-6px); }
+.btTorre.caro { opacity:.5; }
+#dicaTorre, #dicaConstruir { position:absolute; bottom:calc(max(10px, env(safe-area-inset-bottom)) + 104px); left:50%; transform:translateX(-50%); background:rgba(28,23,38,.9); border-radius:10px; padding:6px 12px; font-weight:800; font-size:14px; opacity:0; transition:opacity .15s; pointer-events:none; white-space:nowrap; }
+#dicaConstruir { background:var(--azul); border:3px solid var(--tinta); }
+#dicaTorre.mostra, #dicaConstruir.mostra { opacity:1; }
+#dicaTorre.mostra ~ #dicaConstruir { opacity:0; }
+
+/* toque */
+#controlesToque { display:none; }
+body.toque #controlesToque { display:block; }
+#joy { position:absolute; width:120px; height:120px; border-radius:50%; border:3px solid rgba(255,255,255,.35); background:rgba(28,23,38,.25); left:max(18px, env(safe-area-inset-left)); bottom:18px; pointer-events:none; opacity:.6; }
+#joy.ativo { opacity:1; }
+#joyBola { position:absolute; left:35px; top:35px; width:44px; height:44px; border-radius:50%; background:rgba(255,255,255,.75); border:3px solid var(--tinta); }
+.btRedondo { position:absolute; border-radius:50%; border:3px solid var(--tinta); box-shadow:0 5px 0 var(--tinta); font-family:"Lilita One"; display:grid; place-items:center; padding:0; color:var(--tinta); }
+#btAtaque { right:max(18px, env(safe-area-inset-right)); bottom:22px; width:92px; height:92px; background:var(--caos); color:#fff; font-size:18px; }
+#btHab { right:calc(max(18px, env(safe-area-inset-right)) + 100px); bottom:14px; width:72px; height:72px; background:#9aa3b5; font-size:13px; line-height:1.05; text-align:center; }
+#btHab.pronta { background:var(--ouro); }
+body.toque #barraTorres { gap:3px; padding:3px; border-radius:14px; bottom:max(6px, env(safe-area-inset-bottom)); }
+body.toque .btTorre { width:46px; padding:1px; border-width:2px; }
+body.toque .btTorre canvas { width:30px; height:30px; }
+body.toque .btTorre .tn, body.toque .btTorre .tk { display:none; }
+body.toque #radio { top:max(64px, calc(env(safe-area-inset-top) + 56px)); left:50%; transform:translateX(-50%); width:min(380px, 46vw); }
+body.toque #radio .msg { font-size:11.5px; padding:3px 7px; }
+body.toque #radio .msg:nth-child(n+3) { display:none; }
+body.toque #painelHeroi { width:190px; padding:4px 8px 4px 4px; }
+body.toque #retrato { width:42px; height:42px; }
+body.toque #retratoNome { font-size:15px; }
+body.toque #ouro { top:max(66px, calc(env(safe-area-inset-top) + 58px)); font-size:16px; }
+body.toque #mini { width:120px; height:66px; }
+body.toque #placar b { font-size:24px; }
+body.toque #placar .nm { font-size:13px; }
+body.toque #dicaConstruir { bottom:70px; white-space:normal; width:min(90vw, 420px); text-align:center; }
+
+/* sobreposições */
+.sobre { position:fixed; inset:0; background:rgba(18,38,56,.78); display:grid; place-items:center; padding:20px; }
+.caixa { background:var(--papel); color:var(--tinta); border:4px solid var(--tinta); border-radius:22px; box-shadow:0 8px 0 var(--tinta); padding:22px 26px; max-width:520px; width:100%; display:grid; gap:14px; text-align:center; }
+.caixa h2 { margin:0; font-size:44px; line-height:1; }
+#fimTitulo.vit { color:var(--azul); } #fimTitulo.der { color:var(--caos); }
+#fimTitulo { -webkit-text-stroke:2px var(--tinta); paint-order:stroke fill; }
+#fimStats { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; }
+#fimStats div { background:#fff; border:3px solid var(--tinta); border-radius:12px; padding:6px; display:grid; }
+#fimStats b { font-family:"Lilita One"; font-weight:400; font-size:26px; }
+#fimStats span { font-size:12px; font-weight:800; }
+.caixa .linha { justify-content:center; }
+
+@media (max-width: 860px) {
+  #herois { grid-template-columns:repeat(2, minmax(0,1fr)); }
+  #painelHeroi { width:200px; }
+  #mini { width:132px; height:72px; }
+  #placar b { font-size:26px; }
+  #placar .nm { font-size:13px; }
+}
+@media (max-height: 520px) {
+  #barraTorres .tn { display:none; }
+  #radio .msg:nth-child(n+3) { display:none; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation-duration:.01s !important; transition:none !important; } }
+</style>
+</head>
+<body>
+<canvas id="tela"></canvas>
+
+<div id="hud" class="oculto">
+  <div id="dano"></div>
+  <div id="placar">
+    <div class="lado azul"><div class="nm">Trovão<small id="stA">em casa</small></div><b id="pA">0</b></div>
+    <div class="meta">vale<br>3</div>
+    <div class="lado caos"><b id="pC">0</b><div class="nm">Caos<small id="stC">em casa</small></div></div>
+  </div>
+  <div id="painelHeroi">
+    <canvas id="retrato" width="112" height="112"></canvas>
+    <div class="info">
+      <div id="retratoNome">Herói</div>
+      <div class="barra"><i id="hpBar"></i><span id="hpTxt"></span></div>
+      <div id="habBox"><span id="habNome">Habilidade</span><div class="barra"><i id="habBar"></i></div></div>
+    </div>
+  </div>
+  <div id="ouro"><span class="moeda"></span><span id="ouroV">0</span></div>
+  <div id="cantoD"><canvas id="mini" width="352" height="192"></canvas><button id="btPausa" class="bt sec" aria-label="Pausar">II</button></div>
+  <div id="radio"></div>
+  <div id="aviso"></div>
+  <div id="dicaTorre"></div>
+  <div id="dicaConstruir"></div>
+  <div id="barraTorres"></div>
+  <div id="controlesToque">
+    <div id="joy"><div id="joyBola"></div></div>
+    <button id="btHab" class="btRedondo">HABI-<br>LIDADE</button>
+    <button id="btAtaque" class="btRedondo">ATACAR</button>
+  </div>
+</div>
+
+<div id="menu">
+  <div class="miolo">
+    <div class="logo"><h1>ROUBA-BANDEIRA</h1><span>Arena 2.5D</span></div>
+    <p class="intro">Traga a bandeira da Gangue do Caos para a sua base sem perder a sua. Erga torres do seu lado do rio e fique de olho: o bando deles planeja rota, manda isca, derruba torre e caça quem rouba. Quem fizer 3 capturas vence.</p>
+    <div class="secao">Escolha seu herói</div>
+    <div id="herois"></div>
+    <div class="linha">
+      <div id="dif"><button data-dif="facil">Fácil</button><button data-dif="normal" class="sel">Normal</button><button data-dif="dificil">Difícil</button></div>
+      <button id="btJogar" class="bt">JOGAR</button>
+      <button id="btSom" class="bt sec">Som: ligado</button>
+    </div>
+    <div class="gangueBox"><h3>A Gangue do Caos</h3><div id="gangue"></div></div>
+    <p class="ajuda"><kbd>W A S D</kbd> mover · <kbd>Mouse</kbd> mirar · <kbd>Clique</kbd> atacar · <kbd>Q</kbd> ou <kbd>Espaço</kbd> habilidade · <kbd>1</kbd>–<kbd>6</kbd> torres · <kbd>I</kbd> mostra a tática inimiga · <kbd>P</kbd> pausa · <kbd>M</kbd> som. No celular: joystick à esquerda, botões à direita (melhor deitado).</p>
+  </div>
+</div>
+
+<div id="pausa" class="sobre oculto"><div class="caixa"><h2 class="lil">Pausa</h2><div class="linha"><button id="btContinuar" class="bt">Continuar</button><button id="btMenu" class="bt sec">Menu</button></div></div></div>
+<div id="fim" class="sobre oculto"><div class="caixa"><h2 id="fimTitulo" class="lil">VITÓRIA!</h2><p id="fimSub" style="margin:0;font-weight:800"></p><div id="fimStats"></div><div class="linha"><button id="btDeNovo" class="bt">Jogar de novo</button><button id="btTrocar" class="bt sec">Trocar herói</button></div></div></div>
+
+<script src="js/dados.js"></script>
+<script src="js/arte.js"></script>
+<script src="js/ia.js"></script>
+<script src="js/jogo.js"></script>
+</body>
+</html>
