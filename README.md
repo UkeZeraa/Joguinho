@@ -6,6 +6,7 @@
 | Cadê Meu Cigarro? | [`cigarro/`](cigarro/) | https://ukezeraa.github.io/Joguinho/cigarro/ |
 | Apocalipse Z (FPS de zumbis) | [`zumbi/`](zumbi/) | https://ukezeraa.github.io/Joguinho/zumbi/ |
 | Guardiões do Reino (Tower Defense 2.5D) | [`guardioes/`](guardioes/) | https://ukezeraa.github.io/Joguinho/guardioes/ |
+| Vagalume — Noite Sem Fim (roguelite) | [`vagalume/`](vagalume/) | https://ukezeraa.github.io/Joguinho/vagalume/ |
 
 Cada jogo fica na sua própria pasta, com seus arquivos, vozes e recorde salvos separados.
 
@@ -312,3 +313,31 @@ Também há o poder **Chuva de Meteoros** (recarrega em 40 s).
 | `guardioes/js/dados.js` | Atributos dos heróis e inimigos, fases e geração das ondas |
 | `guardioes/js/efeitos.js` | Partículas (fogo, gelo, explosões, neve, brasas...) |
 | `guardioes/js/audio.js` | Efeitos sonoros e música sintetizados |
+
+---
+
+# Vagalume — Noite Sem Fim 🌙✨
+
+Roguelite de sobrevivência **indie** para o navegador (PC e celular). Você é um vagalume numa
+floresta escura: as armas atiram sozinhas, você só voa, desvia e junta as **gotas de luz** para
+subir de nível. Sobreviva **10 minutos** até o amanhecer.
+
+- **Visual de luz e sombra:** a tela é escura e só a sua luz, os tiros e os cogumelos brilham. Os
+  inimigos são sombras: no escuro você só vê os **olhos brilhando**.
+- **7 armas + 4 evoluções secretas:** Faísca, Luzes Orbitais, Pulso de Luz, Relâmpago, Brasas,
+  Lança de Luz e Estrela Cadente. Arma no nível máximo + a passiva certa + um **Baú de Luz** = evolução
+  (a carta do level up mostra a dica).
+- **12 passivas**, **6 vagalumes jogáveis** (cada um com arma e estilo próprios), **2 mapas**
+  (Bosque e Pântano), **3 chefes**, revoadas de morcegos, cercos e inimigos de elite.
+- **Loja de Pólen:** o pólen de cada partida compra melhorias permanentes e personagens.
+- **14 conquistas**, bestiário, tela de novidades, salvamento com código para trocar de aparelho.
+- Som e música sintetizados, funciona offline e instala como app (PWA).
+
+**Controles:** WASD/setas (PC) ou arraste o dedo em qualquer lugar da tela (celular).
+**P**/Esc pausa, **1–4** escolhe a melhoria, **R** troca as opções, **M** tira o som.
+
+O jogo foi feito para crescer: armas, inimigos, mapas, personagens e conquistas são só dados em
+`vagalume/js/content/`. O passo a passo para criar conteúdo novo e publicar atualizações está em
+[`vagalume/EVOLUIR.md`](vagalume/EVOLUIR.md). A cada push, o GitHub Actions joga uma partida
+automática para garantir que nada quebrou (`node vagalume/tools/teste.mjs`).
+

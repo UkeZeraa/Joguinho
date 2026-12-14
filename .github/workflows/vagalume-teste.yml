@@ -1,0 +1,24 @@
+# Testa o Vagalume num navegador de verdade sempre que algo do jogo muda.
+name: Testar Vagalume
+
+on:
+  push:
+    paths: ['vagalume/**', '.github/workflows/vagalume-teste.yml']
+  pull_request:
+    paths: ['vagalume/**']
+  workflow_dispatch:
+
+jobs:
+  teste:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instalar navegador de teste
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Jogar uma partida automática
+        run: node vagalume/tools/teste.mjs

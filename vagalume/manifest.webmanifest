@@ -1,0 +1,1 @@
+{ "name": "Vagalume — Noite Sem Fim", "short_name": "Vagalume", "start_url": "./", "display": "fullscreen", "orientation": "any", "background_color": "#050a14", "theme_color": "#050a14", "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }] }
